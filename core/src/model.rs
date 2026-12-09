@@ -209,8 +209,15 @@ pub struct TaskItem {
     /// Calendar date as `YYYY-MM-DD`, with no time zone.
     #[serde(default)]
     pub due_date: Option<String>,
+    /// Time of day as `HH:MM`, local, only with a due date.
+    #[serde(default)]
+    pub due_time: Option<String>,
     pub sort_order: i64,
     pub created_at: i64,
+    /// When anything about the task last changed: its newest history entry, or `created_at`. Read
+    /// from the history, never stored, so it can't fall out of step.
+    #[serde(default)]
+    pub updated_at: i64,
     #[serde(default)]
     pub completed_at: Option<i64>,
     #[serde(default)]
@@ -480,6 +487,32 @@ pub(crate) fn validate_date(value: &str) -> Result<(), CoreError> {
         return Err(invalid());
     }
     Ok(())
+}
+
+/// A time of day as `HH:MM`, 24-hour.
+pub(crate) fn validate_time(value: &str) -> Result<(), CoreError> {
+    let invalid = || CoreError::invalid(format!("'{value}' is not a time in HH:MM form (24-hour)."));
+    let (hours, minutes) = value.split_once(':').ok_or_else(invalid)?;
+    if hours.len() != 2 || minutes.len() != 2 {
+        return Err(invalid());
+    }
+    let hours: u32 = hours.parse().map_err(|_| invalid())?;
+    let minutes: u32 = minutes.parse().map_err(|_| invalid())?;
+    if hours > 23 || minutes > 59 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+impl TaskItem {
+    /// The due date as people see it in history and agent output: `2026-12-01` or `2026-12-01 14:30`.
+    pub fn due_text(&self) -> String {
+        match (&self.due_date, &self.due_time) {
+            (Some(date), Some(time)) => format!("{date} {time}"),
+            (Some(date), None) => date.clone(),
+            _ => String::new(),
+        }
+    }
 }
 
 fn days_in_month(year: u32, month: u32) -> u32 {

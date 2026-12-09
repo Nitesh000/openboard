@@ -231,6 +231,16 @@ final class BoardDrag: NSObject {
             geometry.lanes[$0.id]?.insetBy(dx: -reach, dy: 0).contains(location) ?? false
         }), let viewport = geometry.viewports[lane.id], let order = geometry.orders[lane.id]
         else { return nil }
+        // Sorted lanes keep their order: the card lands where the sort puts it, wherever it's dropped.
+        let sort = model.taskSort
+        if sort != .manual, let task = pointer.task {
+            var landing = task
+            // A move to another lane is a change, so it counts as the newest update.
+            if lane.id != task.laneId { landing.updatedAt = .max }
+            let others = otherCards(in: lane, without: task.id, model: model)
+            let slot = others.firstIndex { sort.areInIncreasingOrder(landing, $0) } ?? others.count
+            return DropTarget(laneID: lane.id, slot: slot)
+        }
         if let current = dragging.target, current.laneID == lane.id,
            let placeholder = geometry.placeholders[lane.id], placeholder.slot == current.slot,
            placeholder.frame.contains(location) { return current }

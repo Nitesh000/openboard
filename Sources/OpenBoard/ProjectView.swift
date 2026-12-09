@@ -36,6 +36,7 @@ private struct ProjectHeader: View {
             Label(model.projectTab.title, systemImage: model.projectTab.symbol)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
+            // On Overview the scope menus already name the module and dates.
             if model.projectTab == .workItems {
                 ActiveScopeChips(model: model)
             }
@@ -58,8 +59,11 @@ private struct TabActions: View {
     var body: some View {
         switch model.projectTab {
         case .overview:
-            Button("Edit Project…") { model.projectBeingEdited = project }
-                .glassButton()
+            FlowLayout(spacing: 10) {
+                ScopeControls(model: model)
+                Button("Edit Project…") { model.projectBeingEdited = project }
+                    .glassButton()
+            }
         case .workItems:
             FlowLayout(spacing: 10) {
                 Menu {
@@ -73,7 +77,7 @@ private struct TabActions: View {
                 .glassMenu()
                 .help("Layout")
                 FilterControls(model: model)
-                DisplayMenu()
+                DisplayMenu(model: model)
                 Button("Add work item") { model.beginNewTask() }
                     .glassButton(prominent: true)
                     .help("Add work item (⌘N)")
@@ -97,6 +101,7 @@ struct WorkItemsView: View {
         switch layout {
         case .kanban: BoardView(model: model)
         case .list: ListLayoutView(model: model)
+        case .calendar: CalendarLayoutView(model: model)
         }
     }
 }
@@ -106,8 +111,11 @@ private struct ActiveScopeChips: View {
     let model: AppModel
 
     var body: some View {
-        if let id = model.moduleFilter, let module = model.modules.first(where: { $0.id == id }) {
-            scope("shippingbox", module.name) { model.moduleFilter = nil }
+        if let name = model.moduleScopeName {
+            scope("shippingbox", name) { model.moduleFilter = nil }
+        }
+        if let filter = model.dateFilter {
+            scope(filter.field.symbol, filter.title) { model.dateFilter = nil }
         }
     }
 
@@ -162,14 +170,17 @@ private struct FilterControls: View {
             filter("Module", symbol: "shippingbox", isActive: model.moduleFilter != nil, clear: {
                 model.moduleFilter = nil
             }) {
-                Picker("Module", selection: $model.moduleFilter) {
-                    Text("Any").tag(String?.none)
-                    ForEach(model.modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .pickerStyle(.inline)
+                ModuleScopePicker(model: model)
             }
             .disabled(model.modules.isEmpty)
+            separator
+            filter("Date", symbol: "calendar", isActive: model.dateFilter != nil, clear: {
+                model.dateFilter = nil
+            }) {
+                DateFilterOptions(model: model)
+            }
         }
+        .dateRangePopover(model: model)
         .padding(.horizontal, 3)
         .liquidGlass(in: Capsule(), interactive: true)
         .accessibilityElement(children: .contain)
@@ -215,13 +226,156 @@ private struct FilterControls: View {
     }
 }
 
+/// The module filter's choices: all work items, those in no module, or one module's.
+private struct ModuleScopePicker: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Picker("Module", selection: $model.moduleFilter) {
+            Text("Any").tag(String?.none)
+            Text("No module").tag(Optional(AppModel.noModule))
+            Divider()
+            ForEach(model.modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+        }
+        .pickerStyle(.inline)
+    }
+}
+
+/// The Date filter's quick picks, by date, and Custom Range.
+private struct DateFilterOptions: View {
+    let model: AppModel
+
+    var body: some View {
+        ForEach(DateField.allCases) { field in
+            Section(field.title) {
+                ForEach(DateFilter.Preset.presets(for: field)) { preset in
+                    Toggle(preset.shortTitle, isOn: Binding(
+                        get: { model.dateFilter?.preset == preset },
+                        set: { model.dateFilter = $0 ? preset.filter : nil }
+                    ))
+                }
+            }
+        }
+        Divider()
+        Button("Custom Range…") { model.isPickingDateRange = true }
+    }
+}
+
+/// Overview's scope, the same module and date filters the board uses: every count, bar, and list on
+/// the page covers only these work items.
+private struct ScopeControls: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ModuleScopePicker(model: model)
+            } label: {
+                Label(model.moduleScopeName ?? "All modules", systemImage: "shippingbox")
+            }
+            .glassMenu()
+            .help("Show one module, or work items in none")
+            .disabled(model.modules.isEmpty)
+            Menu {
+                DateFilterOptions(model: model)
+                if model.dateFilter != nil {
+                    Divider()
+                    Button("Any Date") { model.dateFilter = nil }
+                }
+            } label: {
+                Label(model.dateFilter?.title ?? "Any date", systemImage: "calendar")
+            }
+            .glassMenu()
+            .help("Count only work items in a date range")
+        }
+        .dateRangePopover(model: model)
+    }
+}
+
+extension View {
+    /// The Date filter's Custom Range popover, below the view it's attached to.
+    func dateRangePopover(model: AppModel) -> some View {
+        appKitPopover(isPresented: Binding(
+            get: { model.isPickingDateRange },
+            set: { model.isPickingDateRange = $0 }
+        ), arrowEdge: .bottom) {
+            DateRangeForm(model: model)
+        }
+    }
+}
+
+/// Pick a date (due, updated, created, completed) and the days to show, either end optional.
+private struct DateRangeForm: View {
+    let model: AppModel
+    @ViewState private var field: DateField = .due
+    @ViewState private var from: String? = Day.string(daysFromToday: -6)
+    @ViewState private var to: String? = Day.today
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Custom Range").font(.headline)
+            Picker("Date", selection: $field) {
+                ForEach(DateField.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .fixedSize()
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                row("From", day: $from)
+                row("To", day: $to)
+            }
+            HStack {
+                Button("Clear") {
+                    model.dateFilter = nil
+                    model.isPickingDateRange = false
+                }
+                .glassButton()
+                Spacer()
+                Button("Apply") {
+                    model.dateFilter = .range(field, from: from, to: to)
+                    model.isPickingDateRange = false
+                }
+                .glassButton(prominent: true)
+                .keyboardShortcut(.defaultAction)
+                .disabled(from == nil && to == nil)
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .frame(width: 300)
+        .onAppear {
+            guard let filter = model.dateFilter else { return }
+            (field, from, to) = (filter.field, filter.from, filter.to)
+        }
+    }
+
+    private func row(_ title: String, day: Binding<String?>) -> some View {
+        GridRow {
+            Toggle(title, isOn: Binding(
+                get: { day.wrappedValue != nil },
+                set: { day.wrappedValue = $0 ? Day.today : nil }
+            ))
+            DatePicker(title, selection: Binding(
+                get: { Day.date(from: day.wrappedValue) ?? .now },
+                set: { day.wrappedValue = Day.string(from: $0) }
+            ), displayedComponents: .date)
+            .labelsHidden()
+            .datePickerStyle(.stepperField)
+            .disabled(day.wrappedValue == nil)
+        }
+    }
+}
+
 struct DisplayMenu: View {
+    let model: AppModel
+    @AppStorage(SettingKey.taskSort) private var sort: TaskSort = .manual
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
 
     var body: some View {
         Menu {
+            Picker("Sort by", selection: $sort) {
+                ForEach(TaskSort.allCases) { Text($0.title).tag($0) }
+            }
             Section("Show on cards") {
                 CardPropertyToggles()
             }
@@ -244,11 +398,12 @@ struct DisplayMenu: View {
 struct ListLayoutView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
+    @AppStorage(SettingKey.taskSort) private var sort: TaskSort = .manual
 
     var body: some View {
         List(selection: $model.selectedTaskID) {
             ForEach(model.lanes, id: \.id) { lane in
-                let tasks = model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis)
+                let tasks = model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis, sort: sort)
                 Section {
                     ForEach(tasks, id: \.id) { task in
                         WorkItemRow(model: model, task: task)
@@ -311,7 +466,7 @@ struct WorkItemRow: View {
                 PriorityIcon(priority: task.priority)
             }
             if let dueDate = task.dueDate {
-                DueChip(dueDate: dueDate, isDone: task.status == .done)
+                DueChip(dueDate: dueDate, dueTime: task.dueTime, isDone: task.status == .done)
             }
             if showsProject, let project = model.project(of: task) {
                 ProjectTile(icon: project.icon, size: 16)
@@ -358,7 +513,7 @@ struct WorkItemRow: View {
             }
             ForEach(model.labels(of: task).prefix(2), id: \.id) { LabelChip(label: $0) }
             if let dueDate = task.dueDate {
-                DueChip(dueDate: dueDate, isDone: task.status == .done)
+                DueChip(dueDate: dueDate, dueTime: task.dueTime, isDone: task.status == .done)
             }
             if task.priority != .noPriority {
                 Chip { PriorityIcon(priority: task.priority) }

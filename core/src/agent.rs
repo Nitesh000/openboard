@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::dates;
 use crate::error::CoreError;
 use crate::model::{Lane, Module, Priority, Project, TaskItem, TaskKind, TaskLabel, TaskStatus};
 use crate::store::ProjectStore;
@@ -40,8 +41,9 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_tasks",
-        description: "List a project's work items, optionally only one status or lane, label, or module. Done items are left out unless include_done is true.",
+        description: "List a project's work items, optionally only one status or lane, label, or module, or a date range. Done items are left out unless include_done is true or a completed_ filter is given. Days are YYYY-MM-DD, today, yesterday, tomorrow, or an offset like -7d or +2w; ranges include both ends. Ask for what you need (updated_from: -1d, limit) instead of reading everything.",
         schema: || {
+            let day = |what: &str| json!({ "type": "string", "description": what });
             json!({
                 "type": "object",
                 "properties": {
@@ -50,7 +52,22 @@ pub const TOOLS: &[Tool] = &[
                     "label": { "type": "string" },
                     "module": { "type": "string" },
                     "include_done": { "type": "boolean" },
-                    "archived": { "type": "boolean", "description": "List the archived work items instead" }
+                    "archived": { "type": "boolean", "description": "List the archived work items instead" },
+                    "due_from": day("Due on or after this day"),
+                    "due_to": day("Due on or before this day (due_to: yesterday finds overdue items)"),
+                    "no_due": { "type": "boolean", "description": "Only items without a due date" },
+                    "created_from": day("Created on or after this day"),
+                    "created_to": day("Created on or before this day"),
+                    "updated_from": day("Changed on or after this day (any edit, move, or label change)"),
+                    "updated_to": day("Changed on or before this day"),
+                    "completed_from": day("Finished on or after this day"),
+                    "completed_to": day("Finished on or before this day"),
+                    "sort": {
+                        "type": "string",
+                        "enum": SORTS,
+                        "description": "board (lane by lane, the default), newest or oldest created, updated (latest change first), due (soonest first), priority (urgent first)"
+                    },
+                    "limit": { "type": "integer", "description": "At most this many items" }
                 },
                 "required": ["project"]
             })
@@ -58,8 +75,14 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_task",
-        description: "Get one work item by id (WEB-12), with its notes and its change history.",
-        schema: || json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }),
+        description: "Get one work item by id (WEB-12), with its notes and its change history. history_since keeps only the changes from that day on (YYYY-MM-DD, today, -7d…).",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "id": { "type": "string" }, "history_since": { "type": "string" } },
+                "required": ["id"]
+            })
+        },
     },
     Tool {
         name: "search_tasks",
@@ -85,7 +108,7 @@ pub const TOOLS: &[Tool] = &[
                     "status": { "type": "string", "description": "Lane name or status: backlog, todo, doing, done" },
                     "priority": { "type": "string", "enum": ["none", "low", "medium", "high", "urgent"] },
                     "type": { "type": "string", "enum": ["task", "bug", "feature", "improvement"] },
-                    "due": { "type": "string", "description": "YYYY-MM-DD" },
+                    "due": { "type": "string", "description": "YYYY-MM-DD, with an optional time (2026-12-01 14:30); today, tomorrow, +3d work too" },
                     "labels": { "type": "array", "items": { "type": "string" } },
                     "module": { "type": "string" },
                     "top": { "type": "boolean", "description": "Put it at the top of the lane" }
@@ -108,7 +131,7 @@ pub const TOOLS: &[Tool] = &[
                     "status": { "type": "string", "description": "Lane name or status: backlog, todo, doing, done" },
                     "priority": { "type": "string", "enum": ["none", "low", "medium", "high", "urgent"] },
                     "type": { "type": "string", "enum": ["task", "bug", "feature", "improvement"] },
-                    "due": { "type": "string", "description": "YYYY-MM-DD, or empty to clear" },
+                    "due": { "type": "string", "description": "YYYY-MM-DD, with an optional time (2026-12-01 14:30); today, tomorrow, +3d work too; empty clears" },
                     "labels": { "type": "array", "items": { "type": "string" } },
                     "add_labels": { "type": "array", "items": { "type": "string" } },
                     "remove_labels": { "type": "array", "items": { "type": "string" } },
@@ -206,7 +229,7 @@ impl Context {
             "lane": lane.map(|lane| lane.name.as_str()).unwrap_or(""),
             "type": task.kind.as_str(),
             "priority": task.priority.as_str(),
-            "due": task.due_date,
+            "due": task.due_date.as_ref().map(|_| task.due_text()),
             "labels": task.label_ids.iter()
                 .filter_map(|id| self.labels.iter().find(|label| &label.id == id).map(|label| label.name.clone()))
                 .collect::<Vec<_>>(),
@@ -220,6 +243,7 @@ impl Context {
             value["project"] = json!(self.project.name);
             value["notes"] = json!(task.notes);
             value["created_at"] = json!(task.created_at);
+            value["updated_at"] = json!(task.updated_at);
             value["completed_at"] = json!(task.completed_at);
         } else if !task.notes.is_empty() {
             value["has_notes"] = json!(true);
@@ -359,6 +383,78 @@ fn list_projects(store: &ProjectStore) -> Result<Value, CoreError> {
     Ok(json!(projects))
 }
 
+const SORTS: [&str; 6] = ["board", "newest", "oldest", "updated", "due", "priority"];
+
+/// The date filters of `list_tasks`, resolved to days and to local-midnight milliseconds.
+#[derive(Default)]
+struct DateFilters {
+    due: (Option<String>, Option<String>),
+    no_due: bool,
+    created: (Option<i64>, Option<i64>),
+    updated: (Option<i64>, Option<i64>),
+    completed: (Option<i64>, Option<i64>),
+}
+
+impl DateFilters {
+    fn read(args: &Args) -> Result<Self, CoreError> {
+        let given = |key: &str| args.text(key).filter(|text| !text.trim().is_empty());
+        let today = dates::today()?;
+        let day = |key: &str| -> Result<Option<String>, CoreError> {
+            let Some(text) = given(key) else { return Ok(None) };
+            dates::resolve_day(&text, &today).map(Some).map_err(|error| CoreError::invalid(format!("{key}: {error}")))
+        };
+        let range = |name: &str| -> Result<(Option<i64>, Option<i64>), CoreError> {
+            Ok((
+                day(&format!("{name}_from"))?.map(|d| dates::day_start_millis(&d)).transpose()?,
+                day(&format!("{name}_to"))?.map(|d| dates::day_end_millis(&d)).transpose()?,
+            ))
+        };
+        Ok(DateFilters {
+            due: (day("due_from")?, day("due_to")?),
+            no_due: args.flag("no_due"),
+            created: range("created")?,
+            updated: range("updated")?,
+            completed: range("completed")?,
+        })
+    }
+
+    fn wants_done(&self) -> bool {
+        self.completed.0.is_some() || self.completed.1.is_some()
+    }
+
+    fn matches(&self, task: &TaskItem) -> bool {
+        // From is inclusive (midnight starting the day), to is exclusive (midnight ending it).
+        let within = |at: Option<i64>, (from, to): (Option<i64>, Option<i64>)| {
+            if from.is_none() && to.is_none() {
+                return true;
+            }
+            at.is_some_and(|at| from.is_none_or(|from| at >= from) && to.is_none_or(|to| at < to))
+        };
+        let due_ok = match (&self.due, &task.due_date) {
+            ((None, None), _) => true,
+            (_, None) => false,
+            ((from, to), Some(due)) => {
+                from.as_ref().is_none_or(|from| due >= from) && to.as_ref().is_none_or(|to| due <= to)
+            }
+        };
+        due_ok
+            && (!self.no_due || task.due_date.is_none())
+            && within(Some(task.created_at), self.created)
+            && within(Some(task.updated_at), self.updated)
+            && within(task.completed_at, self.completed)
+    }
+}
+
+fn priority_rank(priority: Priority) -> u8 {
+    match priority {
+        Priority::Urgent => 0,
+        Priority::High => 1,
+        Priority::Medium => 2,
+        Priority::Low => 3,
+        Priority::NoPriority => 4,
+    }
+}
+
 fn list_tasks(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let context = Context::load(store, project_by_key(store, &args.required("project")?)?)?;
     let lanes = args.text("status").filter(|s| !s.is_empty()).map(|s| context.lanes_matching(&s)).transpose()?;
@@ -366,37 +462,73 @@ fn list_tasks(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let label_names = args.text("label").filter(|s| !s.is_empty()).map(|s| vec![s]).or_else(|| args.list("labels"));
     let label = label_names.filter(|names| !names.is_empty()).map(|names| context.label_ids(&names)).transpose()?;
     let module = args.text("module").filter(|s| !s.is_empty()).map(|s| context.module_id(&s)).transpose()?.flatten();
+    let dates = DateFilters::read(args)?;
+    let sort = args.text("sort").filter(|s| !s.is_empty()).unwrap_or_else(|| "board".into()).to_lowercase();
+    if !SORTS.contains(&sort.as_str()) {
+        return Err(CoreError::invalid(format!("Unknown sort '{sort}'. Use one of: {}.", SORTS.join(", "))));
+    }
+    let limit = match args.0.get("limit") {
+        None | Some(Value::Null) => usize::MAX,
+        Some(value) => value
+            .as_u64()
+            .filter(|limit| *limit > 0)
+            .map(|limit| limit as usize)
+            .ok_or_else(|| CoreError::invalid("limit must be a whole number above 0."))?,
+    };
     let include_done = args.flag("include_done")
+        || dates.wants_done()
         || lanes.as_ref().is_some_and(|ids| {
             context.lanes.iter().any(|lane| ids.contains(&lane.id) && lane.status == TaskStatus::Done)
         });
-    if args.flag("archived") {
-        let archived = store.archived_tasks(context.project.id.clone())?;
-        return Ok(json!(archived.iter().map(|task| context.task_json(task, false)).collect::<Vec<_>>()));
-    }
-    // Board order: lane by lane, then each lane's order.
-    let mut tasks = store.tasks(context.project.id.clone())?;
-    tasks.sort_by_key(|task| {
-        (context.lanes.iter().position(|lane| lane.id == task.lane_id).unwrap_or(usize::MAX), task.sort_order)
+    let archived = args.flag("archived");
+    let mut tasks = if archived {
+        store.archived_tasks(context.project.id.clone())?
+    } else {
+        // Board order: lane by lane, then each lane's order.
+        let mut tasks = store.tasks(context.project.id.clone())?;
+        tasks.sort_by_key(|task| {
+            (context.lanes.iter().position(|lane| lane.id == task.lane_id).unwrap_or(usize::MAX), task.sort_order)
+        });
+        tasks
+    };
+    tasks.retain(|task| {
+        (archived || include_done || task.status != TaskStatus::Done)
+            && lanes.as_ref().is_none_or(|ids| ids.contains(&task.lane_id))
+            && label.as_ref().is_none_or(|ids| ids.iter().all(|id| task.label_ids.contains(id)))
+            && module.as_ref().is_none_or(|id| task.module_id.as_ref() == Some(id))
+            && dates.matches(task)
     });
-    let listed: Vec<Value> = tasks
-        .iter()
-        .filter(|task| include_done || task.status != TaskStatus::Done)
-        .filter(|task| lanes.as_ref().is_none_or(|ids| ids.contains(&task.lane_id)))
-        .filter(|task| label.as_ref().is_none_or(|ids| ids.iter().all(|id| task.label_ids.contains(id))))
-        .filter(|task| module.as_ref().is_none_or(|id| task.module_id.as_ref() == Some(id)))
-        .map(|task| context.task_json(task, false))
-        .collect();
-    Ok(json!(listed))
+    // Stable sorts, so ties keep board order.
+    match sort.as_str() {
+        "newest" => tasks.sort_by_key(|task| std::cmp::Reverse((task.created_at, task.number))),
+        "oldest" => tasks.sort_by_key(|task| (task.created_at, task.number)),
+        "updated" => tasks.sort_by_key(|task| std::cmp::Reverse(task.updated_at)),
+        "due" => tasks.sort_by(|a, b| {
+            (a.due_date.is_none(), &a.due_date, a.due_time.is_none(), &a.due_time).cmp(&(
+                b.due_date.is_none(),
+                &b.due_date,
+                b.due_time.is_none(),
+                &b.due_time,
+            ))
+        }),
+        "priority" => tasks.sort_by_key(|task| priority_rank(task.priority)),
+        _ => {}
+    }
+    Ok(json!(tasks.iter().take(limit).map(|task| context.task_json(task, false)).collect::<Vec<_>>()))
 }
 
 fn get_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let (context, task) = find_task(store, &args.required("id")?)?;
     let mut value = context.task_json(&task, true);
+    let since = match args.text("history_since").filter(|text| !text.trim().is_empty()) {
+        Some(text) => dates::day_start_millis(&dates::resolve_day(&text, &dates::today()?)?)?,
+        None => i64::MIN,
+    };
     value["history"] = json!(
         store
             .task_history(task.id.clone())?
             .into_iter()
+            .filter(|change| change.at >= since)
             .map(|change| json!({ "at": change.at, "field": change.field, "from": change.old_value, "to": change.new_value }))
             .collect::<Vec<_>>()
     );
@@ -427,17 +559,19 @@ fn create_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let module = args.text("module").map(|name| context.module_id(&name)).transpose()?.flatten();
     let priority = args.text("priority").map(|p| parse_priority(&p)).transpose()?;
     let kind = args.text("type").map(|k| parse_kind(&k)).transpose()?;
-    let due = args.text("due").filter(|d| !d.trim().is_empty());
-    if let Some(due) = &due {
-        crate::model::validate_date(due)?;
-    }
+    let due = args
+        .text("due")
+        .filter(|d| !d.trim().is_empty())
+        .map(|d| dates::resolve_due(&d, &dates::today()?))
+        .transpose()?;
 
     let created = store.create_task(lane.id.clone(), args.required("title")?, args.flag("top"))?;
     let task = TaskItem {
         notes: args.text("notes").unwrap_or_default(),
         priority: priority.unwrap_or(created.priority),
         kind: kind.unwrap_or(created.kind),
-        due_date: due,
+        due_date: due.as_ref().map(|(day, _)| day.clone()),
+        due_time: due.and_then(|(_, time)| time),
         module_id: module,
         ..created.clone()
     };
@@ -467,7 +601,12 @@ fn update_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
         task.kind = parse_kind(&kind)?;
     }
     if let Some(due) = args.text("due") {
-        task.due_date = if due.trim().is_empty() { None } else { Some(due.trim().to_string()) };
+        (task.due_date, task.due_time) = if due.trim().is_empty() {
+            (None, None)
+        } else {
+            let (day, time) = dates::resolve_due(&due, &dates::today()?)?;
+            (Some(day), time)
+        };
     }
     if let Some(module) = args.text("module") {
         task.module_id = context.module_id(&module)?;
@@ -636,8 +775,18 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         "mcp" => return Ok(Command::Mcp),
         "projects" => "list_projects",
         "tasks" => {
-            need(1, "tasks <PROJECT> [--status S] [--label L] [--module M] [--all]")?;
+            need(
+                1,
+                "tasks <PROJECT> [--status S] [--label L] [--module M] [--all] [--due-from D] [--due-to D] [--no-due] \
+                 [--created-from D] [--created-to D] [--updated-from D] [--updated-to D] [--completed-from D] \
+                 [--completed-to D] [--sort board|newest|oldest|updated|due|priority] [--limit N]",
+            )?;
             options.insert("project".into(), json!(positional[0]));
+            // On `tasks`, --no-due is a filter, not "clear the due date".
+            if options.get("due").is_some_and(|due| due == "") {
+                options.remove("due");
+                options.insert("no_due".into(), json!(true));
+            }
             if options.remove("all").is_some() {
                 options.insert("include_done".into(), json!(true));
             }
@@ -812,6 +961,74 @@ mod tests {
     }
 
     #[test]
+    fn agents_list_by_dates_sort_and_limit() {
+        let store = store();
+        let add = |title: &str, due: &str| {
+            run(&store, "create_task", json!({ "project": "WEB", "title": title, "due": due })).unwrap();
+        };
+        add("Old, overdue", "2026-01-10");
+        add("Due soon", "2026-12-15 14:30");
+        add("No date", "");
+        add("Far off", "2027-06-01");
+        let today = dates::today().unwrap();
+        let day = |offset: &str| dates::resolve_day(offset, &today).unwrap();
+        let start = |offset: &str| dates::day_start_millis(&day(offset)).unwrap();
+        // WEB-1 was made and last touched 30 days ago; WEB-2 made 10 days ago, edited today.
+        store.execute_for_test(&format!(
+            "UPDATE task SET created_at = {old} WHERE number = 1;
+             UPDATE task SET created_at = {ten} WHERE number = 2;
+             UPDATE task_change SET at = {old} WHERE task_id = (SELECT id FROM task WHERE number = 1);
+             UPDATE task_change SET at = {ten} WHERE task_id = (SELECT id FROM task WHERE number = 2);",
+            old = start("-30d") + 60_000,
+            ten = start("-10d") + 60_000,
+        ));
+        run(&store, "update_task", json!({ "id": "WEB-2", "priority": "urgent" })).unwrap();
+        let ids = |args: Value| -> Vec<String> {
+            let mut args = args;
+            args["project"] = json!("WEB");
+            run(&store, "list_tasks", args)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|task| task["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+
+        assert_eq!(ids(json!({ "due_to": "2026-12-31" })), ["WEB-1", "WEB-2"]);
+        assert_eq!(ids(json!({ "due_from": "2026-12-15", "due_to": "2026-12-15" })), ["WEB-2"]);
+        assert_eq!(ids(json!({ "no_due": true })), ["WEB-3"]);
+        assert_eq!(ids(json!({ "updated_from": "today" })), ["WEB-2", "WEB-3", "WEB-4"]);
+        assert_eq!(ids(json!({ "updated_to": "-1d" })), ["WEB-1"]);
+        assert_eq!(ids(json!({ "created_from": "-14d", "created_to": "-7d" })), ["WEB-2"]);
+        assert_eq!(ids(json!({ "sort": "oldest", "limit": 2 })), ["WEB-1", "WEB-2"]);
+        assert_eq!(ids(json!({ "sort": "newest", "limit": 1 })), ["WEB-4"]);
+        assert_eq!(ids(json!({ "sort": "due" })), ["WEB-1", "WEB-2", "WEB-4", "WEB-3"]);
+        assert_eq!(ids(json!({ "sort": "priority", "limit": 1 })), ["WEB-2"]);
+        assert_eq!(ids(json!({ "sort": "updated", "updated_from": "-60d" }))[3], "WEB-1");
+
+        run(&store, "update_task", json!({ "id": "WEB-3", "status": "done" })).unwrap();
+        assert_eq!(ids(json!({ "completed_from": "today" })), ["WEB-3"], "completed filters include done items");
+        assert!(ids(json!({ "completed_to": "-1d" })).is_empty());
+
+        for bad in [json!({ "due_from": "someday" }), json!({ "sort": "random" }), json!({ "limit": 0 })] {
+            let mut args = bad.clone();
+            args["project"] = json!("WEB");
+            assert!(run(&store, "list_tasks", args).is_err(), "{bad} should be refused");
+        }
+
+        let task = run(&store, "get_task", json!({ "id": "WEB-2" })).unwrap();
+        assert_eq!(task["due"], "2026-12-15 14:30");
+        assert_eq!(task["history"].as_array().unwrap().len(), 3, "created, due date, priority");
+        let recent = run(&store, "get_task", json!({ "id": "WEB-2", "history_since": "today" })).unwrap();
+        assert_eq!(recent["history"].as_array().unwrap().len(), 1);
+        assert_eq!(recent["history"][0]["field"], "priority");
+
+        let tomorrow = run(&store, "update_task", json!({ "id": "WEB-3", "due": "tomorrow 09:00" })).unwrap();
+        assert_eq!(tomorrow["due"], format!("{} 09:00", day("+1d")));
+    }
+
+    #[test]
     fn bad_names_explain_what_exists_and_change_nothing() {
         let store = store();
         let error =
@@ -901,6 +1118,17 @@ mod tests {
         assert_eq!(
             parse_command(&argv("restore|WEB-1")).unwrap(),
             Command::Tool("restore_task", json!({ "id": "WEB-1" }))
+        );
+        assert_eq!(
+            parse_command(&argv("tasks|WEB|--updated-from|-7d|--no-due|--sort|updated|--limit|5")).unwrap(),
+            Command::Tool(
+                "list_tasks",
+                json!({ "project": "WEB", "updated_from": "-7d", "no_due": true, "sort": "updated", "limit": 5 })
+            )
+        );
+        assert_eq!(
+            parse_command(&argv("show|WEB-3|--history-since|today")).unwrap(),
+            Command::Tool("get_task", json!({ "id": "WEB-3", "history_since": "today" }))
         );
         assert_eq!(
             parse_command(&argv("tasks|WEB|--archived")).unwrap(),

@@ -25,16 +25,17 @@ struct StatusIcon: View {
 
 struct DueChip: View {
     let dueDate: String
+    var dueTime: String?
     let isDone: Bool
 
     private var isOverdue: Bool {
-        !isDone && Day.isOverdue(dueDate)
+        !isDone && Day.isOverdue(dueDate, time: dueTime)
     }
 
     var body: some View {
         Chip {
-            Image(systemName: "calendar")
-            Text(Day.label(for: dueDate))
+            Image(systemName: dueTime == nil ? "calendar" : "calendar.badge.clock")
+            Text(Day.label(for: dueDate, time: dueTime))
         }
         .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
     }
@@ -122,7 +123,7 @@ struct TaskCard: View {
                         .help("Module: \(module.name)")
                     }
                     if showsDueDate, let dueDate = task.dueDate {
-                        DueChip(dueDate: dueDate, isDone: isDone)
+                        DueChip(dueDate: dueDate, dueTime: task.dueTime, isDone: isDone)
                     }
                 }
             }
@@ -190,39 +191,51 @@ struct TaskMenu: View {
     }
 }
 
-/// A one-line field that adds tasks to `lane` on Return and closes on Escape or when emptied and left.
+/// The board's quick add: a field that adds a task to `lane` on Return and closes on Escape or when
+/// left empty. A pasted list, or lines typed with ⌥↩, add one task per line (`TaskTitles`).
+/// An AppKit field: it takes the keyboard as soon as it's on screen (SwiftUI's focus, set on appear,
+/// lost to the + button that opened it), and it doesn't leak observers each time it opens.
 struct NewTaskField: View {
     let model: AppModel
     let lane: Lane
     var cardStyle = true
     @ViewState private var title = ""
-    @FocusState private var isFocused: Bool
+
+    private var count: Int { TaskTitles.split(title).count }
 
     var body: some View {
-        TextField("Task title", text: $title)
-            .textFieldStyle(.plain)
-            .font(.system(size: 13, weight: .medium))
-            .focused($isFocused)
-            .onSubmit {
-                if model.addTask(titled: title, in: lane) { title = "" }
-                isFocused = true
+        VStack(alignment: .leading, spacing: 6) {
+            PlainTextField(
+                placeholder: "Task title",
+                text: $title,
+                font: .systemFont(ofSize: 13, weight: .medium),
+                wraps: true,
+                focusesOnAppear: true,
+                onSubmit: {
+                    if model.addTask(titled: title, in: lane) { title = "" }
+                },
+                onCancel: close,
+                onEndEditing: { if title.isEmpty { close() } }
+            )
+            if count > 1 {
+                Text("Return adds \(count) tasks, one per line")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .onExitCommand { close() }
-            .onChange(of: isFocused) { if !isFocused && title.isEmpty { close() } }
-            .onAppear { isFocused = true }
-            .padding(cardStyle ? 12 : 0)
-            .background {
-                if cardStyle {
-                    RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor))
-                }
+        }
+        .padding(cardStyle ? 12 : 0)
+        .background {
+            if cardStyle {
+                RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor))
             }
-            .overlay {
-                if cardStyle {
-                    RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
-                        .strokeBorder(.tint, lineWidth: 1.5)
-                }
+        }
+        .overlay {
+            if cardStyle {
+                RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
+                    .strokeBorder(.tint, lineWidth: 1.5)
             }
+        }
     }
 
     private func close() {

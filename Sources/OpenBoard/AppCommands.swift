@@ -18,6 +18,12 @@ struct AppCommands: Commands {
         model?.spaceProject != nil
     }
 
+    /// The calendar layout is on screen.
+    private var showsCalendar: Bool {
+        guard let model, model.selectedProject != nil, model.projectTab == .workItems else { return false }
+        return model.isShowingCalendar
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Work Item…") { model?.beginNewTask() }
@@ -118,6 +124,35 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            Divider()
+            ForEach(Array(WorkLayout.allCases.enumerated()), id: \.element) { index, layout in
+                Button("Show as \(layout.title)") {
+                    model?.projectTab = .workItems
+                    model?.defaults.set(layout.rawValue, forKey: SettingKey.workLayout)
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control])
+                .disabled(!hasProject)
+            }
+            Button("Previous Month or Week") { model?.moveCalendar(by: -1) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
+                .disabled(!showsCalendar)
+            Button("Next Month or Week") { model?.moveCalendar(by: 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
+                .disabled(!showsCalendar)
+            Button("Go to Today") { model?.calendarAnchor = .now }
+                .keyboardShortcut("t", modifiers: [.command, .control])
+                .disabled(!showsCalendar)
+            Divider()
+            // ⌘0 is Home, so Actual Size takes ⌥⌘0.
+            Button("Actual Size") { WindowZoom.shared.reset() }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+                .disabled(WindowZoom.shared.zoom == 1)
+            Button("Zoom In") { WindowZoom.shared.zoomIn() }
+                .keyboardShortcut("=", modifiers: .command)
+                .disabled(!WindowZoom.shared.canZoomIn)
+            Button("Zoom Out") { WindowZoom.shared.zoomOut() }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(!WindowZoom.shared.canZoomOut)
             Divider()
         }
 

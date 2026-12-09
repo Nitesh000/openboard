@@ -185,8 +185,8 @@ struct Chip<Content: View>: View {
             .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 6)
             .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.background.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.separator))
+            .background(RoundedRectangle(cornerRadius: Corner.chip, style: .continuous).fill(.background.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: Corner.chip, style: .continuous).strokeBorder(.separator))
     }
 }
 
@@ -379,52 +379,3 @@ struct GlassTabs<Value: Hashable>: View {
     }
 }
 
-/// A date on a glass capsule; a click opens a calendar beside it, with Today and No Due Date.
-struct GlassDatePicker: View {
-    @Binding var day: String?
-    @ViewState private var isPicking = false
-
-    var body: some View {
-        Button {
-            isPicking = true
-        } label: {
-            HStack(spacing: 5) {
-                Text(day.map(Day.label(for:)) ?? "None")
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .glassButton()
-        .controlSize(.small)
-        .accessibilityLabel("Due date")
-        // To the left: the date sits at the panel's right edge, so below would run off the window.
-        .appKitPopover(isPresented: $isPicking, arrowEdge: .leading) {
-            VStack(spacing: 10) {
-                DatePicker("Due date", selection: date, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                HStack {
-                    Button("Today") { pick(Day.today) }
-                    Spacer()
-                    if day != nil {
-                        Button("No Due Date") { pick(nil) }
-                    }
-                }
-                .glassButton()
-                .controlSize(.small)
-            }
-            .padding(12)
-            .frame(width: 250)
-        }
-    }
-
-    private var date: Binding<Date> {
-        Binding(get: { Day.date(from: day) ?? .now }, set: { day = Day.string(from: $0) })
-    }
-
-    private func pick(_ newDay: String?) {
-        day = newDay
-        isPicking = false
-    }
-}

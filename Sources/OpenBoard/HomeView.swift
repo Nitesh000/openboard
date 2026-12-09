@@ -102,7 +102,7 @@ private struct ProjectProgressTile: View {
                 .foregroundStyle(.secondary)
             }
             .padding(12)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous), interactive: true)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous), interactive: true)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

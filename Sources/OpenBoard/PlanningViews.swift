@@ -7,8 +7,13 @@ struct OverviewView: View {
     let model: AppModel
     let project: Project
 
+    /// The work items in the page's scope (its module and date filters, in the header).
+    private var tasks: [TaskItem] {
+        model.tasks.filter(model.matchesScope)
+    }
+
     private var openTasks: [TaskItem] {
-        model.tasks.filter { $0.status != .done }
+        tasks.filter { $0.status != .done }
     }
 
     private var overdue: [TaskItem] {
@@ -23,17 +28,18 @@ struct OverviewView: View {
     }
 
     private var recentlyDone: [TaskItem] {
-        model.tasks
+        tasks
             .filter { $0.status == .done }
             .sorted { ($0.completedAt ?? 0) > ($1.completedAt ?? 0) }
     }
 
     var body: some View {
+        let tasks = tasks
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
-                stats
-                statusBreakdown
+                stats(tasks)
+                statusBreakdown(tasks)
                 HStack(alignment: .top, spacing: 16) {
                     TaskListCard(model: model, title: "Due soon", symbol: "calendar", tasks: Array(dueSoon.prefix(8)),
                                  empty: "Nothing due in the next 7 days.")
@@ -41,7 +47,7 @@ struct OverviewView: View {
                                  tasks: Array(recentlyDone.prefix(8)), empty: "Nothing finished yet.")
                 }
                 HStack(alignment: .top, spacing: 16) {
-                    labelsCard
+                    labelsCard(tasks)
                     modulesCard
                 }
             }
@@ -61,25 +67,25 @@ struct OverviewView: View {
         }
     }
 
-    private var stats: some View {
+    private func stats(_ tasks: [TaskItem]) -> some View {
         HStack(spacing: 12) {
             StatTile(title: "Open", value: openTasks.count, symbol: "circle", tint: .secondary)
-            StatTile(title: "In progress", value: model.tasks.filter { $0.status == .doing }.count,
+            StatTile(title: "In progress", value: tasks.filter { $0.status == .doing }.count,
                      symbol: "circle.lefthalf.filled", tint: .orange)
             StatTile(title: "Overdue", value: overdue.count, symbol: "exclamationmark.circle", tint: .red)
-            StatTile(title: "Done", value: model.tasks.count - openTasks.count, symbol: "checkmark.circle.fill", tint: .green)
+            StatTile(title: "Done", value: tasks.count - openTasks.count, symbol: "checkmark.circle.fill", tint: .green)
         }
     }
 
-    private var statusBreakdown: some View {
+    private func statusBreakdown(_ tasks: [TaskItem]) -> some View {
         Card(title: "Progress", symbol: "chart.bar") {
-            let total = max(model.tasks.count, 1)
+            let total = max(tasks.count, 1)
             let statuses: [TaskStatus] = [.done, .doing, .todo, .backlog]
             VStack(alignment: .leading, spacing: 10) {
                 GeometryReader { geometry in
                     HStack(spacing: 2) {
                         ForEach(statuses, id: \.self) { status in
-                            let count = model.tasks.filter { $0.status == status }.count
+                            let count = tasks.filter { $0.status == status }.count
                             if count > 0 {
                                 Rectangle()
                                     .fill(status.barColor.gradient)
@@ -94,27 +100,27 @@ struct OverviewView: View {
                     ForEach(statuses, id: \.self) { status in
                         HStack(spacing: 6) {
                             Circle().fill(status.barColor).frame(width: 8, height: 8)
-                            Text("\(status.title) \(model.tasks.filter { $0.status == status }.count)")
+                            Text("\(status.title) \(tasks.filter { $0.status == status }.count)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
-                    Text("\(TaskProgress(model.tasks).percent) done")
+                    Text("\(TaskProgress(tasks).percent) done")
                         .font(.caption.weight(.semibold))
                 }
             }
         }
     }
 
-    private var labelsCard: some View {
+    private func labelsCard(_ tasks: [TaskItem]) -> some View {
         Card(title: "Labels", symbol: "tag") {
             if model.labels.isEmpty {
                 EmptyLine(text: "No labels yet.", action: "Add Labels…") { model.projectBeingEdited = project }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(model.labels, id: \.id) { label in
-                        let progress = TaskProgress(model.tasks(withLabel: label))
+                        let progress = TaskProgress(tasks.filter { $0.labelIds.contains(label.id) })
                         Button {
                             model.showWorkItems(label: label)
                         } label: {
@@ -136,14 +142,23 @@ struct OverviewView: View {
         }
     }
 
+    private var scopedModules: [Module] {
+        switch model.moduleFilter {
+        case nil: model.modules
+        case AppModel.noModule?: []
+        case let id?: model.modules.filter { $0.id == id }
+        }
+    }
+
     private var modulesCard: some View {
         Card(title: "Modules", symbol: "shippingbox") {
             if model.modules.isEmpty {
                 EmptyLine(text: "No modules yet.", action: "New Module…") { model.isCreatingModule = true }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(model.modules, id: \.id) { module in
-                        let progress = TaskProgress(model.tasks(inModule: module))
+                    // Every module in scope, counted within the date filter.
+                    ForEach(scopedModules, id: \.id) { module in
+                        let progress = TaskProgress(model.tasks(inModule: module).filter(model.matchesDateScope))
                         Button {
                             model.showWorkItems(module: module)
                         } label: {
@@ -192,7 +207,7 @@ private struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous))
     }
 }
 
@@ -210,7 +225,7 @@ struct Card<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous))
     }
 }
 
@@ -265,7 +280,7 @@ struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                     .fill(configuration.isPressed ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
             )
     }
@@ -332,7 +347,7 @@ private struct LabelCard: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous))
     }
 }
 
@@ -405,7 +420,7 @@ private struct ModuleCard: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous))
         .contextMenu {
             PinMenuItem(model: model, kind: .module, itemID: module.id, projectID: module.projectId)
             Button("Edit…") { model.moduleBeingEdited = module }

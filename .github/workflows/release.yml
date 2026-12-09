@@ -9,6 +9,7 @@
 # The Linux app goes beside it the same way: OpenBoard-0.2.0-linux-x86_64.tar.gz and
 # OpenBoard-linux-x86_64.tar.gz. Unpack it and run ./install.sh; the font and icons are inside.
 # The Windows zips (x64 and arm64) attach the same way after the DMG job creates the release.
+# The homebrew job then points the cask in <owner>/homebrew-tap at the new DMG.
 name: Release
 
 on:
@@ -138,6 +139,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: gh release upload "$env:GITHUB_REF_NAME" artifacts/*.zip --clobber
+
+  # Updates Casks/openboard.rb in <owner>/homebrew-tap from packaging/homebrew/openboard.rb, so
+  # `brew install --cask nitesh000/tap/openboard` installs this release. It needs a repository
+  # secret HOMEBREW_TAP_TOKEN: a fine-grained token with Contents: Read and write on the tap
+  # repository only. Without it the job warns and skips.
+  homebrew:
+    needs: dmg
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update the cask in the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::warning title=Homebrew::HOMEBREW_TAP_TOKEN isn't set, so the cask wasn't updated."
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "OpenBoard-$version.dmg" --dir "$RUNNER_TEMP"
+          sha=$(sha256sum "$RUNNER_TEMP/OpenBoard-$version.dmg" | cut -d' ' -f1)
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/${TAP}.git" "$RUNNER_TEMP/tap"
+          mkdir -p "$RUNNER_TEMP/tap/Casks"
+          sed -e "s/^  version \".*\"/  version \"$version\"/" \
+              -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" \
+              packaging/homebrew/openboard.rb > "$RUNNER_TEMP/tap/Casks/openboard.rb"
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/openboard.rb
+          if git diff --cached --quiet; then echo "The cask is already at $version."; exit 0; fi
+          git commit -m "openboard $version"
+          git push
+          echo "::notice title=Homebrew::Casks/openboard.rb is now $version ($sha)."
 
   site:
     needs: dmg

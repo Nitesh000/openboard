@@ -86,6 +86,52 @@ enum Day {
     static func isOverdue(_ day: String) -> Bool {
         day < today
     }
+
+    /// `day` moved by `days` (negative goes back).
+    static func string(_ day: String, plusDays days: Int) -> String {
+        guard let date = date(from: day), let moved = Calendar.current.date(byAdding: .day, value: days, to: date)
+        else { return day }
+        return string(from: moved)
+    }
+
+    /// Milliseconds at local midnight starting `day`.
+    static func startMillis(of day: String) -> Int64? {
+        date(from: day).map { Int64(Calendar.current.startOfDay(for: $0).timeIntervalSince1970 * 1000) }
+    }
+
+    /// A due date's label with its time, if it has one: "Today, 2:30 PM".
+    static func label(for day: String, time: String?) -> String {
+        guard let time, let shown = timeLabel(time) else { return label(for: day) }
+        return "\(label(for: day)), \(shown)"
+    }
+
+    /// `14:30` in the user's clock style.
+    static func timeLabel(_ time: String) -> String? {
+        guard let date = dateAndTime(day: today, time: time) else { return nil }
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// The moment `day` at `time` (`HH:MM`), local.
+    static func dateAndTime(day: String, time: String?) -> Date? {
+        guard let date = date(from: day) else { return nil }
+        guard let time else { return date }
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: date)
+    }
+
+    /// `HH:MM` for a moment's time of day.
+    static func timeString(from date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// Past due: an earlier day, or today at a time that has gone by.
+    static func isOverdue(_ day: String, time: String?) -> Bool {
+        if day != today { return isOverdue(day) }
+        guard let time, let moment = dateAndTime(day: day, time: time) else { return false }
+        return moment < .now
+    }
 }
 
 func counted(_ count: UInt32, _ noun: String) -> String {
