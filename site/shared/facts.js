@@ -12,12 +12,12 @@ window.FACTS = {
   idleCpu: "0.03%",
   idleRam: "45 MB",
   accounts: "0",
-  repo: "https://github.com/igorsyrbu/openboard",
+  repo: "https://github.com/Nitesh000/openboard",
   // The release workflow attaches a copy without the version to every release, so this never changes.
-  dmg: "https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg",
-  releases: "https://github.com/igorsyrbu/openboard/releases",
-  build: "https://github.com/igorsyrbu/openboard#build-from-source",
-  license: "https://github.com/igorsyrbu/openboard/blob/main/LICENSE",
+  dmg: "https://github.com/Nitesh000/openboard/releases/latest/download/OpenBoard.dmg",
+  releases: "https://github.com/Nitesh000/openboard/releases",
+  build: "https://github.com/Nitesh000/openboard#build-from-source",
+  license: "https://github.com/Nitesh000/openboard/blob/main/LICENSE",
 };
 
 (() => {
