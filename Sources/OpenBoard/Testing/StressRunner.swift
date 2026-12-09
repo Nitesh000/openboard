@@ -96,6 +96,8 @@ enum StressRunner {
 
         NSApp.activate()
         await pause(1500)
+        // Restarted when the zoom container takes the window's view in at launch (`WindowZoom`).
+        guard !Task.isCancelled else { return }
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { exit(1) }
         window.makeKeyAndOrderFront(nil)
         log("STRESS start \(memory())")

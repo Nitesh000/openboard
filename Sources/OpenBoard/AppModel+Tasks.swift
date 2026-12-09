@@ -12,7 +12,7 @@ extension AppModel {
 
     /// Opens the "New work item" sheet for `lane`, or the first To Do lane of the project on screen
     /// (from Home, the one whose page the sidebar shows).
-    func beginNewTask(in lane: Lane? = nil) {
+    func beginNewTask(in lane: Lane? = nil, due: String? = nil) {
         let projectID = lane?.projectId ?? selectedProject?.id ?? spaceProject?.id ?? projects.first?.id
         guard let projectID else {
             beginNewProject()
@@ -22,25 +22,34 @@ extension AppModel {
         let target = lane ?? projectLanes.first { $0.status == .todo } ?? projectLanes.first
         guard let target else { return }
         var draft = TaskDraft(projectID: projectID, laneID: target.id)
-        if projectID == selectedProject?.id {
+        draft.dueDate = due
+        if projectID == selectedProject?.id, moduleFilter != Self.noModule {
             draft.moduleID = moduleFilter
         }
         taskDraft = draft
     }
 
-    /// Creates the task described by `draft`. Returns `false` and shows the error when the store refuses.
+    /// Creates the task described by `draft`, or one per line when its title is a list (`TaskTitles`),
+    /// each with the draft's other properties, in the list's order. Returns `false` and shows the
+    /// error when the store refuses.
     @discardableResult
     func create(_ draft: TaskDraft) -> Bool {
-        guard var task = attempt({ try store.createTask(laneId: draft.laneID, title: draft.title, atTop: newTasksGoOnTop) })
-        else { return false }
-        task.notes = draft.notes
-        task.kind = draft.kind
-        task.priority = draft.priority
-        task.dueDate = draft.dueDate
-        task.moduleId = draft.moduleID
-        attempt { try store.updateTask(task: task) }
-        if !draft.labelIDs.isEmpty {
-            attempt { try store.setTaskLabels(taskId: task.id, labelIds: Array(draft.labelIDs)) }
+        let titles = TaskTitles.split(draft.title)
+        guard !titles.isEmpty else { return false }
+        // On top, each new one goes above the last: add them bottom-up so the list reads in order.
+        for title in newTasksGoOnTop ? titles.reversed() : titles {
+            guard var task = attempt({ try store.createTask(laneId: draft.laneID, title: title, atTop: newTasksGoOnTop) })
+            else { reloadTasks(); return false }
+            task.notes = draft.notes
+            task.kind = draft.kind
+            task.priority = draft.priority
+            task.dueDate = draft.dueDate
+            task.dueTime = draft.dueDate == nil ? nil : draft.dueTime
+            task.moduleId = draft.moduleID
+            attempt { try store.updateTask(task: task) }
+            if !draft.labelIDs.isEmpty {
+                attempt { try store.setTaskLabels(taskId: task.id, labelIds: Array(draft.labelIDs)) }
+            }
         }
         reloadTasks()
         return true
@@ -63,6 +72,7 @@ extension AppModel {
         edited.kind = draft.kind
         edited.priority = draft.priority
         edited.dueDate = draft.dueDate
+        edited.dueTime = draft.dueDate == nil ? nil : draft.dueTime
         edited.moduleId = draft.moduleID
         save(edited)
         if Set(task.labelIds) != draft.labelIDs {
@@ -75,13 +85,19 @@ extension AppModel {
         return true
     }
 
+    /// The board's quick add: one task, or one per line of a pasted or typed list (`TaskTitles`).
     @discardableResult
     func addTask(titled title: String, in lane: Lane) -> Bool {
-        guard var task = attempt({ try store.createTask(laneId: lane.id, title: title, atTop: newTasksGoOnTop) })
-        else { return false }
-        if moduleFilter != nil {
-            task.moduleId = moduleFilter
-            attempt { try store.updateTask(task: task) }
+        let titles = TaskTitles.split(title)
+        guard !titles.isEmpty else { return false }
+        let module = moduleFilter == Self.noModule ? nil : moduleFilter
+        for title in newTasksGoOnTop ? titles.reversed() : titles {
+            guard var task = attempt({ try store.createTask(laneId: lane.id, title: title, atTop: newTasksGoOnTop) })
+            else { reloadTasks(); return false }
+            if module != nil {
+                task.moduleId = module
+                attempt { try store.updateTask(task: task) }
+            }
         }
         reloadTasks()
         return true

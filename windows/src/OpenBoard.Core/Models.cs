@@ -92,8 +92,12 @@ public sealed record TaskItem
     public TaskStatus Status { get; set; }
     public Priority Priority { get; set; }
     public string? DueDate { get; set; }
+    /// `HH:MM`, only with a due date. Carried through so saving a task here keeps a time set on macOS.
+    public string? DueTime { get; set; }
     public long SortOrder { get; set; }
     public long CreatedAt { get; set; }
+    /// The task's newest history entry, or CreatedAt. Read only: the store works it out.
+    public long UpdatedAt { get; set; }
     public long? CompletedAt { get; set; }
     public List<string> LabelIds { get; set; } = new();
     public TaskKind Kind { get; set; }

@@ -8,7 +8,7 @@ use crate::error::CoreError;
 use crate::model::{
     Cycle, Lane, Module, NewProject, PROJECT_COLORS, Pin, PinKind, Priority, Project, TaskChange, TaskItem, TaskKind,
     TaskLabel, TaskStatus, normalized_key, normalized_theme_colors, required_text, suggested_key, validate_cycle_dates,
-    validate_date,
+    validate_date, validate_time,
 };
 use crate::search::{SearchIndex, SearchResults};
 use crate::transfer::{self, ImportMode, ImportSummary};
@@ -211,6 +211,7 @@ impl ProjectStore {
         if before != after {
             record(&transaction, &task_id, "labels", &before, &after)?;
         }
+        let updated = db::task(&transaction, &task_id)?;
         transaction.commit()?;
         Ok(updated)
     }
@@ -362,8 +363,10 @@ impl ProjectStore {
             status: TaskStatus::Todo,
             priority: Priority::NoPriority,
             due_date: None,
+            due_time: None,
             sort_order: 0,
             created_at: db::now_millis(),
+            updated_at: 0,
             completed_at: None,
             label_ids: Vec::new(),
             kind: TaskKind::Task,
@@ -392,6 +395,12 @@ impl ProjectStore {
         if let Some(due_date) = &task.due_date {
             validate_date(due_date)?;
         }
+        if let Some(due_time) = &task.due_time {
+            if task.due_date.is_none() {
+                return Err(CoreError::invalid("A due time needs a due date."));
+            }
+            validate_time(due_time)?;
+        }
         let connection = self.connection();
         let saved = db::task(&connection, &task.id)?;
         if let Some(cycle_id) = &task.cycle_id
@@ -410,13 +419,15 @@ impl ProjectStore {
             kind: task.kind,
             priority: task.priority,
             due_date: task.due_date,
+            due_time: task.due_time,
             cycle_id: task.cycle_id,
             module_id: task.module_id,
             ..saved.clone()
         };
         db::upsert_task(&connection, &edited)?;
         record_edits(&connection, &saved, &edited)?;
-        Ok(edited)
+        // Read back, for the `updated_at` the history now gives it.
+        db::task(&connection, &edited.id)
     }
 
     pub fn search(&self, query: String, limit: u32) -> Result<SearchResults, CoreError> {
@@ -610,6 +621,7 @@ impl ProjectStore {
         db::upsert_task(&transaction, &archived)?;
         db::delete_pin_for_item(&transaction, PinKind::Task, &id)?;
         record(&transaction, &id, "archived", "", "")?;
+        let archived = db::task(&transaction, &archived.id)?;
         transaction.commit()?;
         Ok(archived)
     }
@@ -625,6 +637,7 @@ impl ProjectStore {
         let restored = TaskItem { archived_at: None, ..task };
         db::upsert_task(&transaction, &restored)?;
         record(&transaction, &id, "restored", "", "")?;
+        let restored = db::task(&transaction, &restored.id)?;
         transaction.commit()?;
         Ok(restored)
     }
@@ -662,6 +675,12 @@ impl ProjectStore {
 impl ProjectStore {
     fn connection(&self) -> MutexGuard<'_, Connection> {
         self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Runs SQL on the store, for tests that need times in the past.
+    #[cfg(test)]
+    pub(crate) fn execute_for_test(&self, sql: &str) {
+        self.connection().execute_batch(sql).unwrap();
     }
 }
 
@@ -714,14 +733,8 @@ fn record_edits(connection: &Connection, saved: &TaskItem, edited: &TaskItem) ->
     if saved.priority != edited.priority {
         record(connection, id, "priority", saved.priority.display(), edited.priority.display())?;
     }
-    if saved.due_date != edited.due_date {
-        record(
-            connection,
-            id,
-            "due date",
-            saved.due_date.as_deref().unwrap_or(""),
-            edited.due_date.as_deref().unwrap_or(""),
-        )?;
+    if saved.due_text() != edited.due_text() {
+        record(connection, id, "due date", &saved.due_text(), &edited.due_text())?;
     }
     if saved.module_id != edited.module_id {
         let name = |id: &Option<String>| {
@@ -987,6 +1000,54 @@ mod tests {
         assert_eq!((saved.status, saved.lane_id.as_str()), (TaskStatus::Todo, task.lane_id.as_str()));
         let invalid = TaskItem { due_date: Some("2026-02-30".into()), ..task };
         assert!(matches!(store.update_task(invalid), Err(CoreError::InvalidInput { .. })));
+    }
+
+    #[test]
+    fn due_times_need_a_due_date_and_a_real_time() {
+        let store = store();
+        let project = store.create_project("Site".into()).unwrap();
+        let todo = lane(&store, &project, TaskStatus::Todo);
+        let task = store.create_task(todo.id, "Call".into(), false).unwrap();
+        let timed = TaskItem { due_date: Some("2026-12-24".into()), due_time: Some("09:30".into()), ..task.clone() };
+        let saved = store.update_task(timed).unwrap();
+        assert_eq!((saved.due_date.as_deref(), saved.due_time.as_deref()), (Some("2026-12-24"), Some("09:30")));
+        assert_eq!(store.task_history(task.id.clone()).unwrap()[0].new_value, "2026-12-24 09:30");
+        assert!(store.update_task(TaskItem { due_date: None, ..saved.clone() }).is_err());
+        assert!(store.update_task(TaskItem { due_time: Some("24:00".into()), ..saved.clone() }).is_err());
+        let untimed = store.update_task(TaskItem { due_time: None, ..saved }).unwrap();
+        assert_eq!(untimed.due_time, None);
+    }
+
+    #[test]
+    fn updated_at_follows_every_change_to_a_task() {
+        let store = store();
+        let project = store.create_project("Site".into()).unwrap();
+        let todo = lane(&store, &project, TaskStatus::Todo);
+        let doing = lane(&store, &project, TaskStatus::Doing);
+        let task = store.create_task(todo.id.clone(), "Header".into(), false).unwrap();
+        assert_eq!(task.updated_at, task.created_at);
+        let label = store.create_label(project.id.clone(), "Bug".into(), "red".into()).unwrap();
+
+        let age = |sql: &str| store.execute_for_test(sql);
+        let past = "UPDATE task SET created_at = 1000; UPDATE task_change SET at = 1000;";
+        age(past);
+        assert_eq!(store.tasks(project.id.clone()).unwrap()[0].updated_at, 1000);
+        let edited = store.update_task(TaskItem { priority: Priority::High, ..task.clone() }).unwrap();
+        assert!(edited.updated_at > 1000, "an edit returns the new time");
+        age(past);
+        assert!(store.set_task_labels(task.id.clone(), vec![label.id]).unwrap().updated_at > 1000);
+        age(past);
+        assert!(store.move_task(task.id.clone(), doing.id, 0).unwrap().updated_at > 1000);
+        age(past);
+        assert!(store.archive_task(task.id.clone()).unwrap().updated_at > 1000);
+        age(past);
+        // Reordering within a lane is not a change to the task.
+        assert!(store.restore_task(task.id.clone()).unwrap().updated_at > 1000);
+        age(past);
+        let other = store.create_task(todo.id.clone(), "Footer".into(), false).unwrap();
+        age(past);
+        store.move_task(other.id, todo.id, 0).unwrap();
+        assert!(store.tasks(project.id).unwrap().iter().all(|task| task.updated_at == 1000));
     }
 
     #[test]

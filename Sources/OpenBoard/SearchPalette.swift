@@ -50,7 +50,7 @@ struct SearchPalette: View {
                 footer
             }
             .frame(width: 640)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.panel, style: .continuous))
             .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
             .padding(.top, 70)
         }
@@ -279,7 +279,7 @@ private struct SearchRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                 .fill(isHighlighted ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear))
         )
         .contentShape(Rectangle())

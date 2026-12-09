@@ -105,6 +105,9 @@ extension SettingEntry {
     static let pageCornerRadius = SettingEntry(
         id: SettingKey.pageCornerRadius, pane: .appearance, title: "Page corners", section: pageFrameSection,
         keywords: "corner radius rounded round")
+    static let pageCornersMatchWindow = SettingEntry(
+        id: SettingKey.pageCornersMatchWindow, pane: .appearance, title: "Match window corners", section: pageFrameSection,
+        keywords: "corner radius rounded round concentric uniform automatic")
     static let pageFrameInFullScreen = SettingEntry(
         id: SettingKey.pageFrameInFullScreen, pane: .appearance, title: "In full screen", section: pageFrameSection,
         keywords: "fullscreen " + options(FullScreenFrame.self, \.title))
@@ -173,7 +176,7 @@ extension SettingEntry {
         SettingEntry(id: paneID(pane), pane: pane, title: "\(pane.title) Settings", keywords: "preferences")
     } + [
         launchPage, newTaskPosition, confirmDeletes,
-        appearance, accent, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
+        appearance, accent, density, pageFrame, pageFrameWidth, pageCornersMatchWindow, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, doneWindow,
         dataFile, automaticBackups, lastBackup, transfer,
@@ -208,7 +211,7 @@ private struct SettingAnchor: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             if revealed == id {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                     .fill(.tint.opacity(0.2))
                     .padding(.horizontal, -6)
                     .padding(.vertical, -4)

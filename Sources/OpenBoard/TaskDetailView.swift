@@ -147,7 +147,7 @@ struct TaskDetailView: View {
                         }
                         PropertyRow("Labels", symbol: "tag", wraps: true) { labelEditor }
                         PropertyRow("Due date", symbol: "calendar") {
-                            GlassDatePicker(day: $draft.dueDate)
+                            DueDateButton(day: $draft.dueDate, time: $draft.dueTime)
                         }
                         PropertyRow("Module", symbol: "shippingbox", isLast: true) {
                             let modules = model.modules(forProject: task.projectId)
@@ -420,7 +420,7 @@ struct GlassGroup<Content: View>: View {
     var body: some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.group, style: .continuous))
     }
 }
 

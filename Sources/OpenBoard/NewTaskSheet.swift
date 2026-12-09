@@ -22,10 +22,12 @@ struct NewTaskSheet: View {
     private var modules: [Module] { model.modules(forProject: draft.projectID) }
 
     private var canCreate: Bool {
-        !draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var isEditing: Bool { draft.editingTaskID != nil }
+
+    private var titleCount: Int { TaskTitles.split(draft.title).count }
 
     private var heading: String {
         guard let id = draft.editingTaskID, let task = model.tasks.first(where: { $0.id == id }) else { return "New work item" }
@@ -46,13 +48,20 @@ struct NewTaskSheet: View {
                 Text(heading)
             }
             .font(.headline)
-            // Return in the title creates the work item; the description takes new lines.
+            // Return in the title creates the work item; the description takes new lines. A pasted
+            // list, or lines typed with ⌥↩, make one work item per line.
             TextField("Title", text: $draft.title, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.title2.weight(.semibold))
                 .focused($focused, equals: .title)
-                .lineLimit(1...3)
+                .lineLimit(1...8)
                 .onSubmit(finish)
+            if titleCount > 1 && !isEditing {
+                Label("Creates \(titleCount) work items, one per line, each with the properties below.",
+                      systemImage: "list.bullet")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             MarkdownEditor(text: $draft.notes, placeholder: "Add a description…")
                 .frame(minHeight: 220, maxHeight: 460)
 
@@ -87,16 +96,8 @@ struct NewTaskSheet: View {
                         ))
                     }
                 }
-                PropertyMenu(symbol: "calendar", title: draft.dueDate.map(Day.label(for:)) ?? "Due date") {
-                    Button("Today") { draft.dueDate = Day.today }
-                    Button("Tomorrow") { draft.dueDate = Day.string(daysFromToday: 1) }
-                    Button("In a week") { draft.dueDate = Day.string(daysFromToday: 7) }
-                    Button("In two weeks") { draft.dueDate = Day.string(daysFromToday: 14) }
-                    if draft.dueDate != nil {
-                        Divider()
-                        Button("No due date") { draft.dueDate = nil }
-                    }
-                }
+                DueDateButton(day: $draft.dueDate, time: $draft.dueTime, placeholder: "Due date", showsIcon: true,
+                              arrowEdge: .top)
                 if !modules.isEmpty {
                     PropertyMenu(symbol: "shippingbox", title: modules.first { $0.id == draft.moduleID }?.name ?? "Module") {
                         Picker("Module", selection: $draft.moduleID) {
@@ -119,7 +120,7 @@ struct NewTaskSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .glassButton()
-                Button(isEditing ? "Save" : "Create", action: finish)
+                Button(isEditing ? "Save" : titleCount > 1 ? "Create \(titleCount)" : "Create", action: finish)
                     .keyboardShortcut(.return, modifiers: .command)
                     .glassButton(prominent: true)
                     .disabled(!canCreate)

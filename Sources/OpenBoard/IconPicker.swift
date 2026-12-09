@@ -48,7 +48,7 @@ struct IconPicker: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.row, style: .continuous))
             ScrollViewReader { proxy in
                 ScrollView {
                     let items = query.trimmingCharacters(in: .whitespaces).isEmpty ? EmojiCatalog.all : EmojiCatalog.search(query)
@@ -103,7 +103,7 @@ private struct GlyphGrid<Cell: View>: View {
                         .frame(width: Self.size, height: Self.size)
                         .background {
                             if item == selected {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(0.18))
+                                RoundedRectangle(cornerRadius: Corner.row, style: .continuous).fill(.primary.opacity(0.18))
                             }
                         }
                         .contentShape(Rectangle())
@@ -117,7 +117,7 @@ private struct GlyphGrid<Cell: View>: View {
         .background(alignment: .topLeading) {
             if let hovered, items.indices.contains(hovered) {
                 let stride = Self.size + Self.spacing
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                     .fill(.primary.opacity(0.09))
                     .frame(width: Self.size, height: Self.size)
                     .offset(x: CGFloat(hovered % Self.columns) * stride, y: CGFloat(hovered / Self.columns) * stride)

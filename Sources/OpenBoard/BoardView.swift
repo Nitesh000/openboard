@@ -93,6 +93,7 @@ private struct LaneColumn: View {
     let lane: Lane
     let drag: BoardDrag
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
+    @AppStorage(SettingKey.taskSort) private var sort: TaskSort = .manual
     @AppStorage(SettingKey.newTaskPosition) private var newTaskPosition: NewTaskPosition = .bottom
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @ViewState private var viewportHeight: CGFloat = 0
@@ -108,7 +109,7 @@ private struct LaneColumn: View {
     }
 
     private var tasks: [TaskItem] {
-        model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis)
+        model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis, sort: sort)
     }
 
     private var isAdding: Bool {

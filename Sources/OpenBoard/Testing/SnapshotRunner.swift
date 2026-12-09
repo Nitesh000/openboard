@@ -2,6 +2,7 @@
 // Only in builds with test tools (./build.sh); shipped builds (--dmg) leave it out.
 import AppKit
 import OpenBoardCore
+import SwiftUI
 
 /// With `APP_SNAPSHOT=<folder>`, photographs every page in light and dark mode, then quits.
 enum SnapshotRunner {
@@ -16,6 +17,9 @@ enum SnapshotRunner {
 
         NSApp.activate()
         try? await Task.sleep(for: .milliseconds(800))
+        // The zoom container takes the window's view in at launch, which restarts this task: let the
+        // restarted one run.
+        guard !Task.isCancelled else { return }
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else {
             log("SNAPSHOT no window")
             exit(1)
@@ -40,7 +44,15 @@ enum SnapshotRunner {
                 SnapshotPage(name: "kanban-inspector", destination: destination, selectsTask: true),
                 SnapshotPage(name: "kanban-dragging", destination: destination, dragsTask: true),
                 SnapshotPage(name: "kanban-filtered", destination: destination, priorities: [.urgent, .high]),
+                SnapshotPage(name: "kanban-date-filtered", destination: destination,
+                             dateFilter: DateFilter.Preset.dueNext30.filter),
+                SnapshotPage(name: "kanban-sorted", destination: destination, sort: .due),
+                SnapshotPage(name: "overview-scoped", destination: destination, tab: .overview,
+                             moduleScope: model.modules(forProject: project.id).first?.id,
+                             dateFilter: DateFilter.Preset.updatedMonth.filter),
                 SnapshotPage(name: "list", destination: destination, layout: .list),
+                SnapshotPage(name: "calendar", destination: destination, layout: .calendar),
+                SnapshotPage(name: "calendar-inspector", destination: destination, layout: .calendar, selectsTask: true),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),
                 SnapshotPage(name: "search", destination: destination, searches: true),
@@ -56,6 +68,9 @@ enum SnapshotRunner {
                 model.destination = page.destination
                 model.projectTab = page.tab
                 model.priorityFilter = page.priorities
+                model.dateFilter = page.dateFilter
+                model.moduleFilter = page.moduleScope
+                model.defaults.set(page.sort.rawValue, forKey: SettingKey.taskSort)
                 model.isSearching = page.searches
                 model.selectedTaskID = page.selectsTask ? firstInProgressTask(in: model)?.id : nil
                 model.dragging = page.dragsTask ? sampleDrag(in: model) : nil
@@ -88,6 +103,7 @@ enum SnapshotRunner {
         await checkProjectList(model: model, window: window, output: output)
         await checkReturnCreates(model: model, window: window)
         await captureLivePreview(model: model, window: window, output: output)
+        await checkDatesSortingAndLists(model: model, window: window, output: output)
         await checkOpenInSheet(model: model, window: window, output: output)
 
         if let project = model.projects.first {
@@ -120,6 +136,7 @@ enum SnapshotRunner {
                     capture(settings, to: output.appending(path: "settings-\(tab.rawValue)-\(mode).png"))
                 }
             }
+            logLights(settings, "settings window")
             await checkSettingsWindowSearch(model: model, settings: settings, output: output)
         } else {
             log("SNAPSHOT no settings window")
@@ -309,6 +326,151 @@ enum SnapshotRunner {
         }
         model.taskDraft = nil
         try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    /// The date filters, sorting, quick add of a list, the due date panel, and zoom. Logs `QUICKADD`,
+    /// `MULTICREATE`, `DATEFILTER`, `SORT`, and `ZOOM` lines and saves `quick-add-list-*.png`,
+    /// `due-panel-*.png`, `date-range-*.png`, and `zoom-*.png`.
+    private static func checkDatesSortingAndLists(model: AppModel, window: NSWindow, output: URL) async {
+        guard let project = model.projects.first else { return }
+        model.clearFilters()
+        model.destination = .project(project.id)
+        model.projectTab = .workItems
+        model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
+        model.defaults.set(TaskSort.manual.rawValue, forKey: SettingKey.taskSort)
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try? await Task.sleep(for: .milliseconds(600))
+        guard let todo = model.lanes.first(where: { $0.status == .todo }) else { return }
+
+        // The lane's + opens a field that has the keyboard at once; a pasted list adds one task per line.
+        model.addingTaskInLaneID = todo.id
+        try? await Task.sleep(for: .milliseconds(700))
+        let editor = window.firstResponder as? NSTextView
+        let field = editor?.delegate as? PlainTextField.Field
+        log("QUICKADD + -> focused \(field != nil)")
+        let list = "- Buy paint\n- Call the landlord\n3. Book the van"
+        editor?.insertText(list, replacementRange: editor?.selectedRange() ?? NSRange())
+        try? await Task.sleep(for: .milliseconds(500))
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .milliseconds(400))
+            capture(window, to: output.appending(path: "quick-add-list-\(mode).png"))
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        editor?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try? await Task.sleep(for: .milliseconds(600))
+        let added = ["Buy paint", "Call the landlord", "Book the van"]
+        let titles = model.visibleTasks(in: todo).map(\.title).filter(added.contains)
+        log("QUICKADD pasted 3 lines -> \(titles), field still focused \((window.firstResponder as? NSTextView)?.delegate is PlainTextField.Field)")
+        model.addingTaskInLaneID = nil
+
+        // The sheet's title as a list: one work item per line, each with the sheet's properties.
+        var draft = TaskDraft(projectID: project.id, laneID: todo.id)
+        draft.title = "• Alpha\n• Beta"
+        draft.priority = .high
+        draft.dueDate = Day.string(daysFromToday: 2)
+        draft.dueTime = "16:45"
+        model.create(draft)
+        let made = model.tasks.filter { ["Alpha", "Beta"].contains($0.title) }
+        log("MULTICREATE 2 lines -> \(made.count) items, all high \(made.allSatisfy { $0.priority == .high }), due \(made.first.map { "\($0.dueDate ?? "") \($0.dueTime ?? "")" } ?? "")")
+
+        // Date filters.
+        model.dateFilter = DateFilter.Preset.updatedToday.filter
+        let updatedToday = model.tasks.filter(model.matchesFilters).count
+        model.dateFilter = DateFilter.Preset.overdue.filter
+        let overdue = model.tasks.filter(model.matchesFilters).map { model.identifier(of: $0) }
+        model.dateFilter = DateFilter.Preset.noDueDate.filter
+        let noDue = model.tasks.filter(model.matchesFilters).allSatisfy { $0.dueDate == nil }
+        model.dateFilter = .range(.due, from: Day.string(daysFromToday: 2), to: Day.string(daysFromToday: 2))
+        let onDay = model.tasks.filter(model.matchesFilters).map(\.title).sorted()
+        log("DATEFILTER updated today \(updatedToday) of \(model.tasks.count), overdue \(overdue), no due all undated \(noDue), due in 2 days \(onDay)")
+        model.dateFilter = nil
+
+        // The Custom Range popover from the Date filter.
+        model.isPickingDateRange = true
+        try? await Task.sleep(for: .milliseconds(700))
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .milliseconds(400))
+            if let popover = NSApp.windows.first(where: { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }) {
+                capture(popover, to: output.appending(path: "date-range-\(mode).png"))
+            } else {
+                log("DATEFILTER no custom range popover")
+            }
+        }
+        model.isPickingDateRange = false
+
+        // Sorting.
+        for sort in [TaskSort.newest, .oldest, .due, .priority] {
+            model.defaults.set(sort.rawValue, forKey: SettingKey.taskSort)
+            let order = model.visibleTasks(in: todo, sort: sort)
+            let sorted = zip(order, order.dropFirst()).allSatisfy { !sort.areInIncreasingOrder($1, $0) }
+            log("SORT \(sort.rawValue) -> \(order.prefix(3).map { model.identifier(of: $0) }), in order \(sorted)")
+        }
+        model.defaults.set(TaskSort.manual.rawValue, forKey: SettingKey.taskSort)
+        for task in model.tasks where (added + ["Alpha", "Beta"]).contains(task.title) {
+            model.deleteTask(task)
+        }
+
+        // The due date panel, on its own window so it can be photographed.
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            let panel = NSHostingController(rootView: DuePanel(
+                day: .constant(Day.string(daysFromToday: 3)), time: .constant("14:30"), close: {}
+            ).modifier(Themed()))
+            let host = NSWindow(contentViewController: panel)
+            host.styleMask = [.borderless]
+            host.backgroundColor = .windowBackgroundColor
+            host.orderFront(nil)
+            try? await Task.sleep(for: .milliseconds(500))
+            capture(host, to: output.appending(path: "due-panel-\(mode).png"))
+            host.orderOut(nil)
+        }
+
+        // The calendar: a week, and moving a work item to another day keeps its time.
+        model.defaults.set(WorkLayout.calendar.rawValue, forKey: SettingKey.workLayout)
+        model.defaults.set(CalendarSpan.week.rawValue, forKey: SettingKey.calendarSpan)
+        model.calendarAnchor = .now
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .milliseconds(700))
+            capture(window, to: output.appending(path: "calendar-week-\(mode).png"))
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        if var timed = model.tasks.first(where: { $0.dueDate != nil }) {
+            timed.dueTime = "11:15"
+            model.save(timed)
+            let target = Day.string(daysFromToday: 1)
+            model.setDueDate(target, ofTasks: [timed.id])
+            let moved = model.tasks.first { $0.id == timed.id }
+            log("CALENDAR moved \(model.identifier(of: timed)) to tomorrow -> due \(moved?.dueDate == target), time kept \(moved?.dueTime ?? "none")")
+            model.setDueDate(nil, ofTasks: [timed.id])
+            let cleared = model.tasks.first { $0.id == timed.id }
+            log("CALENDAR dropped on the tray -> due \(cleared?.dueDate ?? "none"), time \(cleared?.dueTime ?? "none")")
+        }
+        model.beginNewTask(due: Day.string(daysFromToday: 3))
+        log("CALENDAR day + -> sheet due \(model.taskDraft?.dueDate == Day.string(daysFromToday: 3))")
+        model.taskDraft = nil
+        model.defaults.set(CalendarSpan.month.rawValue, forKey: SettingKey.calendarSpan)
+        model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
+        try? await Task.sleep(for: .milliseconds(400))
+
+        // Zoom: the window draws larger and lays out for less room.
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let zoom = WindowZoom.shared
+        zoom.zoomIn()
+        zoom.zoomIn()
+        try? await Task.sleep(for: .milliseconds(700))
+        let bounds = window.contentView?.bounds.size ?? .zero
+        log("ZOOM in twice -> \(zoom.zoom), content laid out at \(Int(bounds.width)) by \(Int(bounds.height))")
+        capture(window, to: output.appending(path: "zoom-125-light.png"))
+        zoom.reset()
+        zoom.zoomOut()
+        try? await Task.sleep(for: .milliseconds(700))
+        capture(window, to: output.appending(path: "zoom-85-light.png"))
+        zoom.reset()
+        try? await Task.sleep(for: .milliseconds(400))
+        log("ZOOM reset -> \(zoom.zoom), bounds \(Int(window.contentView?.bounds.width ?? 0)) frame \(Int(window.contentView?.frame.width ?? 0))")
     }
 
     /// Finds a setting with ⌘K and presses Return: the Settings window opens on its pane with the row
@@ -925,6 +1087,9 @@ enum SnapshotRunner {
         var dragsTask = false
         var searches = false
         var priorities: Set<Priority> = []
+        var moduleScope: String?
+        var dateFilter: DateFilter?
+        var sort: TaskSort = .manual
     }
 
     private static func captureSheets(
@@ -981,6 +1146,9 @@ enum SnapshotRunner {
         var view: NSView? = close
         while let current = view { chain.append("\(type(of: current)) \(Int(current.frame.minY)),\(Int(current.frame.height))\(current.isFlipped ? "f" : "")"); view = current.superview }
         log("WINDOW chain \(chain.joined(separator: " < "))")
+        let radius = window.responds(to: NSSelectorFromString("_cornerRadius"))
+            ? (window.value(forKey: "_cornerRadius") as? NSNumber)?.doubleValue ?? -1 : -1
+        log("WINDOW \(step): corner radius \(radius)")
         log("WINDOW \(step): close button center x \(Int(frame.midX)) y \(Int(height - frame.midY)) from the top left, hidden \(close.isHidden), toolbar \(window.toolbar != nil) style \(window.toolbarStyle.rawValue) restorable \(window.isRestorable)")
     }
 

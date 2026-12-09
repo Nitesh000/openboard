@@ -10,6 +10,7 @@ struct ContentView: View {
     @AppStorage(SettingKey.pageFrame) private var showsFrame = true
     @AppStorage(SettingKey.pageFrameWidth) private var frameWidth = PageFrame.defaultWidth
     @AppStorage(SettingKey.pageCornerRadius) private var cornerRadius = PageFrame.defaultCornerRadius
+    @AppStorage(SettingKey.pageCornersMatchWindow) private var cornersMatchWindow = true
     @AppStorage(SettingKey.pageFrameInFullScreen) private var inFullScreen: FullScreenFrame = .keep
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
     @ViewState private var isFullScreen = false
@@ -22,6 +23,7 @@ struct ContentView: View {
 
     var body: some View {
         let inset = inset
+        let radius = PageFrame.cornerRadius(inset: inset, chosen: cornerRadius, matchesWindow: cornersMatchWindow)
         let width = sidebarWidth.clamped(to: Sidebar.widths)
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
@@ -32,13 +34,13 @@ struct ContentView: View {
                             // On the page's left edge, where the line reads as the edge being dragged.
                             // The handle's trailing edge starts on the sidebar's; move its middle line
                             // past the frame onto the page's edge.
-                            SidebarResizeHandle(width: $sidebarWidth, verticalInset: inset + cornerRadius)
+                            SidebarResizeHandle(width: $sidebarWidth, verticalInset: inset + radius)
                                 .offset(x: inset + SidebarResizeHandle.hitWidth / 2)
                         }
                         .transition(.move(edge: .leading))
                         .zIndex(1)
                 }
-                PageCard(model: model, inset: inset, cornerRadius: cornerRadius)
+                PageCard(model: model, inset: inset, cornerRadius: radius)
                 if model.showsInspector, let task = model.selectedTask {
                     TaskPanel(model: model, task: task)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -108,7 +110,8 @@ private struct PeekingSidebar: View {
     @ViewState private var leaveTask: Task<Void, Never>?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: max(10, cornerRadius), style: .continuous)
+        // Inset 4 from the window's edge: the window's corner less 4, so the two curves line up.
+        let shape = RoundedRectangle(cornerRadius: Corner.window - 4, style: .continuous)
         SidebarView(model: model)
             .frame(width: width)
             .background { WindowBackground(model: model).clipShape(shape) }
@@ -168,7 +171,8 @@ private struct PageCard: View {
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
 
     var body: some View {
-        let card = RoundedRectangle(cornerRadius: inset > 0 ? cornerRadius.clamped(to: PageFrame.cornerRadii) : 0, style: .continuous)
+        // Worked out by `PageFrame.cornerRadius`: 0 without a frame.
+        let card = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         page
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { cardFill }

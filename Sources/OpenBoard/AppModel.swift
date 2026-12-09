@@ -48,6 +48,8 @@ struct TaskDraft: Identifiable {
     var priority: Priority = .noPriority
     var labelIDs: Set<String> = []
     var dueDate: String?
+    /// `HH:MM`, only with `dueDate`.
+    var dueTime: String?
     var moduleID: String?
     /// The work item being edited; `nil` for a new one.
     var editingTaskID: String?
@@ -57,7 +59,7 @@ extension TaskDraft {
     init(editing task: TaskItem) {
         self.init(
             projectID: task.projectId, laneID: task.laneId, title: task.title, notes: task.notes, kind: task.kind,
-            priority: task.priority, labelIDs: Set(task.labelIds), dueDate: task.dueDate, moduleID: task.moduleId,
+            priority: task.priority, labelIDs: Set(task.labelIds), dueDate: task.dueDate, dueTime: task.dueTime, moduleID: task.moduleId,
             editingTaskID: task.id
         )
     }
@@ -119,9 +121,22 @@ final class AppModel {
     var priorityFilter: Set<Priority> = []
     var labelFilter: Set<String> = []
     var kindFilter: Set<TaskKind> = []
+    /// A module's id, `AppModel.noModule` for work items in none, or `nil` for all.
     var moduleFilter: String?
+    var dateFilter: DateFilter? {
+        didSet { dateMatcher = dateFilter?.matcher() }
+    }
+    @ObservationIgnored private var dateMatcher: ((TaskItem) -> Bool)?
+    /// The Custom Range popover of the Date filter.
+    var isPickingDateRange = false {
+        didSet { if isPickingDateRange { opened(.dateRange) } }
+    }
+
+    static let noModule = "openboard.no-module"
 
     var isSidebarVisible = true
+    /// A day in the month or week the calendar layout shows.
+    var calendarAnchor = Date.now
 
     // Things that open over the window: the search bar, sheets, popovers, and prompts. Only one is
     // open at a time: opening one closes the rest (see `opened`), so ⌘K over the New work item sheet,
@@ -264,13 +279,21 @@ final class AppModel {
         tasksByLane[lane.id] ?? []
     }
 
-    /// The lane's tasks that pass the filters; Done lanes also hide tasks finished before `doneCutoff`.
-    func visibleTasks(in lane: Lane, doneCutoff: Int64? = nil) -> [TaskItem] {
-        tasks(in: lane).filter { task in
+    /// The lane's tasks that pass the filters, in `sort` order; Done lanes also hide tasks finished
+    /// before `doneCutoff`.
+    func visibleTasks(in lane: Lane, doneCutoff: Int64? = nil, sort: TaskSort = .manual) -> [TaskItem] {
+        sort.sorted(tasks(in: lane).filter { task in
             guard matchesFilters(task) else { return false }
-            guard lane.status == .done, let doneCutoff, let completedAt = task.completedAt else { return true }
+            // A date filter on completion asks for those done tasks, however old.
+            guard lane.status == .done, dateFilter?.field != .completed, let doneCutoff,
+                  let completedAt = task.completedAt else { return true }
             return completedAt >= doneCutoff
-        }
+        })
+    }
+
+    /// The board and list order (Display › Sort by), for code outside views.
+    var taskSort: TaskSort {
+        defaults.choice(SettingKey.taskSort, default: TaskSort.manual)
     }
 
     func project(of task: TaskItem) -> Project? {
@@ -377,7 +400,9 @@ final class AppModel {
             tasks = projects.flatMap { project in attempt { try store.tasks(projectId: project.id) } ?? [] }
         }
         labelFilter = labelFilter.filter { id in labels.contains { $0.id == id } }
-        if let moduleFilter, !modules.contains(where: { $0.id == moduleFilter }) { self.moduleFilter = nil }
+        if let moduleFilter, moduleFilter != Self.noModule, !modules.contains(where: { $0.id == moduleFilter }) {
+            self.moduleFilter = nil
+        }
         tasksByLane = Dictionary(grouping: tasks, by: \.laneId)
         if let selectedTaskID, !tasks.contains(where: { $0.id == selectedTaskID }) {
             self.selectedTaskID = nil
@@ -396,6 +421,7 @@ final class AppModel {
 
     var hasActiveFilters: Bool {
         !priorityFilter.isEmpty || !labelFilter.isEmpty || !kindFilter.isEmpty || moduleFilter != nil
+            || dateFilter != nil
     }
 
     func clearFilters() {
@@ -403,14 +429,43 @@ final class AppModel {
         labelFilter = []
         kindFilter = []
         moduleFilter = nil
+        dateFilter = nil
     }
 
     func matchesFilters(_ task: TaskItem) -> Bool {
         if !priorityFilter.isEmpty, !priorityFilter.contains(task.priority) { return false }
         if !labelFilter.isEmpty, labelFilter.isDisjoint(with: task.labelIds) { return false }
         if !kindFilter.isEmpty, !kindFilter.contains(task.kind) { return false }
-        if let moduleFilter, task.moduleId != moduleFilter { return false }
+        if !matchesModuleScope(task) { return false }
+        if let dateMatcher, !dateMatcher(task) { return false }
         return true
+    }
+
+    /// The module filter alone: Overview's scope.
+    func matchesModuleScope(_ task: TaskItem) -> Bool {
+        switch moduleFilter {
+        case nil: true
+        case Self.noModule?: task.moduleId == nil
+        case let id?: task.moduleId == id
+        }
+    }
+
+    /// The module filter and the date filter: what Overview counts.
+    func matchesScope(_ task: TaskItem) -> Bool {
+        matchesModuleScope(task) && matchesDateScope(task)
+    }
+
+    func matchesDateScope(_ task: TaskItem) -> Bool {
+        dateMatcher?(task) ?? true
+    }
+
+    /// The module filter's name, for its chip: a module's, "No module", or `nil` for all.
+    var moduleScopeName: String? {
+        switch moduleFilter {
+        case nil: nil
+        case Self.noModule?: "No module"
+        case let id?: modules.first { $0.id == id }?.name
+        }
     }
 
     /// Shows the work items of one module or label.
@@ -479,7 +534,7 @@ final class AppModel {
     // MARK: One thing open at a time
 
     enum Presentation {
-        case search, newTask, themeEditor, iconEditor, manageProjects, archive, projectSettings
+        case search, newTask, themeEditor, iconEditor, manageProjects, archive, projectSettings, dateRange
         case projectDeletion, laneRename, laneDeletion, taskDeletion, moduleEditor, newModule, projectList
     }
 
@@ -505,6 +560,7 @@ final class AppModel {
         if kept != .moduleEditor { moduleBeingEdited = nil }
         if kept != .newModule { isCreatingModule = false }
         if kept != .projectList { isShowingProjectList = false }
+        if kept != .dateRange { isPickingDateRange = false }
     }
 
     /// Runs a store call. A failure is shown to the user (`errorMessage`) and returns nil, so callers

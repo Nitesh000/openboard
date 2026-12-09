@@ -32,12 +32,16 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 12) {
             // The title bar row: traffic lights, then the sidebar button, on the lights' center line
             // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window.
+            // The lights don't zoom (View › Zoom In) and everything here does, so the room left for
+            // them and the row's height shrink by the zoom: the button stays beside them, on their line.
+            // (The header's leading inset is 16 and the row's spacing 6.)
+            let zoom = WindowZoom.shared.zoom
             HStack(spacing: 6) {
-                Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
+                Color.clear.frame(width: max(0, (Sidebar.trafficLightsWidth - 2) / zoom - 22))
                 SidebarToggle(model: model)
                 Spacer()
             }
-            .frame(height: Sidebar.titleBarRowHeight)
+            .frame(height: Sidebar.titleBarRowHeight / zoom)
             .contentShape(Rectangle())
             .gesture(WindowDragGesture())
             .allowsWindowActivationEvents(true)
@@ -295,9 +299,9 @@ struct SidebarRow: View {
         .background {
             // The selected row sits on glass, like the sidebar's other controls.
             if isSelected {
-                Color.clear.liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Color.clear.liquidGlass(in: RoundedRectangle(cornerRadius: Corner.row, style: .continuous))
             } else {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isHovered ? Color.primary.opacity(0.07) : .clear)
+                RoundedRectangle(cornerRadius: Corner.row, style: .continuous).fill(isHovered ? Color.primary.opacity(0.07) : .clear)
             }
         }
         .contentShape(Rectangle())
@@ -310,7 +314,7 @@ struct SearchButton: View {
     var body: some View {
         Button(action: action) {
             // The same shape as the selected sidebar row, so the two line up.
-            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 13))

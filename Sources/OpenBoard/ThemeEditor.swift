@@ -40,7 +40,7 @@ struct ThemeEditor: View {
                 AddRemoveButtons(count: handles.count, add: addHandle, remove: removeHandle)
                     .padding(.bottom, 10)
             }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary.opacity(0.5)))
+            .background(RoundedRectangle(cornerRadius: Corner.group, style: .continuous).fill(.quaternary.opacity(0.5)))
 
             SwatchRow(
                 page: $swatchPage,
@@ -129,7 +129,7 @@ private struct ModePicker: View {
                         .frame(width: 34, height: 34)
                         .overlay {
                             if mode == choice {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                                     .strokeBorder(.tint, lineWidth: 2)
                             }
                         }

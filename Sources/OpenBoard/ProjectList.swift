@@ -106,7 +106,7 @@ struct ProjectList: View {
         .padding(.horizontal, 8)
         .frame(height: 30)
         .background {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                 .fill(highlighted == project.id ? Color.accentColor.opacity(0.18) : .clear)
         }
         .contentShape(Rectangle())

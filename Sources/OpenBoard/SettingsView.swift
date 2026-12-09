@@ -233,6 +233,7 @@ private struct PageFrameSection: View {
     @AppStorage(SettingKey.pageFrame) private var showsFrame = true
     @AppStorage(SettingKey.pageFrameWidth) private var frameWidth = PageFrame.defaultWidth
     @AppStorage(SettingKey.pageCornerRadius) private var cornerRadius = PageFrame.defaultCornerRadius
+    @AppStorage(SettingKey.pageCornersMatchWindow) private var matchesWindow = true
     @AppStorage(SettingKey.pageFrameInFullScreen) private var inFullScreen: FullScreenFrame = .keep
 
     var body: some View {
@@ -251,6 +252,9 @@ private struct PageFrameSection: View {
             }
             .disabled(!showsFrame)
             .settingAnchor(.pageFrameWidth)
+            Toggle(SettingEntry.pageCornersMatchWindow.title, isOn: $matchesWindow)
+                .disabled(!showsFrame)
+                .settingAnchor(.pageCornersMatchWindow)
             LabeledContent(SettingEntry.pageCornerRadius.title) {
                 HStack {
                     Slider(value: $cornerRadius, in: PageFrame.cornerRadii, step: 1)
@@ -261,7 +265,7 @@ private struct PageFrameSection: View {
                         .frame(width: 40, alignment: .trailing)
                 }
             }
-            .disabled(!showsFrame)
+            .disabled(!showsFrame || matchesWindow)
             .settingAnchor(.pageCornerRadius)
             Picker(SettingEntry.pageFrameInFullScreen.title, selection: $inFullScreen) {
                 ForEach(FullScreenFrame.allCases) { Text($0.title).tag($0) }
@@ -271,7 +275,7 @@ private struct PageFrameSection: View {
         } header: {
             Text(SettingEntry.pageFrameSection)
         } footer: {
-            Text("The page sits on a rounded card with the project’s theme around it. ⌥⌘F turns the frame on or off.")
+            Text("The page sits on a rounded card with the project’s theme around it. Matching the window’s corners keeps the frame as wide at the corners as along the edges. ⌥⌘F turns the frame on or off.")
                 .font(.caption)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -324,6 +328,7 @@ private struct AppIconPicker: View {
                             .padding(4)
                             .overlay {
                                 if appIcon == style {
+                                    // The tile's corner (52 × 0.225) plus the 4-point padding: one curve.
                                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                                         .strokeBorder(.tint, lineWidth: 2.5)
                                 }

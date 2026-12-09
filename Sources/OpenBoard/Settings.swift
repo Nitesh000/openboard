@@ -15,6 +15,9 @@ enum SettingKey {
     static let showBacklogColumn = "showBacklogColumn"
     static let workLayout = "workLayout"
     static let doneWindow = "doneWindow"
+    static let taskSort = "taskSort"
+    static let calendarSpan = "calendarSpan"
+    static let windowZoom = "windowZoom"
     static let launchPage = "launchPage"
     static let lastProjectID = "lastProjectID"
     static let newTaskPosition = "newTaskPosition"
@@ -32,6 +35,7 @@ enum SettingKey {
     static let pageFrame = "pageFrame"
     static let pageFrameWidth = "pageFrameWidth"
     static let pageCornerRadius = "pageCornerRadius"
+    static let pageCornersMatchWindow = "pageCornersMatchWindow"
     static let pageFrameInFullScreen = "pageFrameInFullScreen"
 
     static func registerDefaults(in defaults: UserDefaults) {
@@ -63,6 +67,7 @@ enum SettingKey {
             pageFrame: true,
             pageFrameWidth: PageFrame.defaultWidth,
             pageCornerRadius: PageFrame.defaultCornerRadius,
+            pageCornersMatchWindow: true,
             pageFrameInFullScreen: FullScreenFrame.keep.rawValue,
         ])
     }
@@ -182,7 +187,7 @@ enum LaunchPage: String, CaseIterable, Identifiable {
 }
 
 enum WorkLayout: String, CaseIterable, Identifiable {
-    case kanban, list
+    case kanban, list, calendar
 
     var id: Self { self }
 
@@ -190,6 +195,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "Kanban"
         case .list: "List"
+        case .calendar: "Calendar"
         }
     }
 
@@ -197,6 +203,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "rectangle.split.3x1"
         case .list: "list.bullet"
+        case .calendar: "calendar"
         }
     }
 }
@@ -220,9 +227,32 @@ enum CardStyle: String, CaseIterable, Identifiable {
 /// card and the project's theme shows around it, continuing the sidebar's colors.
 enum PageFrame {
     static let defaultWidth = 8.0
-    static let defaultCornerRadius = 10.0
+    static let defaultCornerRadius = 8.0
     static let widths = 2.0...16.0
     static let cornerRadii = 0.0...20.0
+
+    /// The card's corner for a frame `inset` wide: with `matchesWindow`, the window's corner less the
+    /// inset, so card and window share one center and the frame is as wide at the corners as along
+    /// the edges; otherwise the chosen radius.
+    static func cornerRadius(inset: Double, chosen: Double, matchesWindow: Bool) -> Double {
+        guard inset > 0 else { return 0 }
+        guard matchesWindow else { return chosen.clamped(to: cornerRadii) }
+        return max(Corner.window - inset, 4)
+    }
+}
+
+/// The app's corner radii, one scale everywhere, so shapes inside each other look like they belong.
+enum Corner {
+    /// macOS 26's window corner (`NSWindow._cornerRadius`, logged as `WINDOW … corner radius`).
+    static let window = 16.0
+    /// Property chips and tags.
+    static let chip = 5.0
+    /// The highlight behind a row: sidebar, lists, search results, menus of our own, pickers.
+    static let row = 8.0
+    /// Glass cards, the task panel's groups, editor panels.
+    static let group = 14.0
+    /// Floating panels over the window (⌘K): the window's own corner.
+    static let panel = window
 }
 
 enum FullScreenFrame: String, CaseIterable, Identifiable {
