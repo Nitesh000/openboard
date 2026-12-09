@@ -23,10 +23,7 @@ permissions:
 
 jobs:
   dmg:
-    # macos-15 has far more machines than macos-26, so the queue is short. The app needs Xcode 26 (the
-    # macOS 26 SDK, for Liquid Glass), not macOS 26 itself; macos-15 has Xcode 26 beside its default
-    # 16.4, and the next step picks the newest.
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
     steps:
