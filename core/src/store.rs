@@ -382,7 +382,18 @@ impl ProjectStore {
         }
         db::upsert_task(&transaction, &task)?;
         db::set_task_order(&transaction, &order)?;
-        record(&transaction, &task.id, "created", "", &lane.name)?;
+        // Stamped with the task's own creation time, not a second read of the clock, so a new task's
+        // `updated_at` (its newest history entry) equals its `created_at`.
+        db::record_change(
+            &transaction,
+            &TaskChange {
+                task_id: task.id.clone(),
+                at: task.created_at,
+                field: "created".into(),
+                old_value: String::new(),
+                new_value: lane.name.clone(),
+            },
+        )?;
         let created = db::task(&transaction, &task.id)?;
         transaction.commit()?;
         Ok(created)
