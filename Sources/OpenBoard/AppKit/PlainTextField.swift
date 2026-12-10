@@ -17,6 +17,8 @@ struct PlainTextField: NSViewRepresentable {
     var onMove: ((Int) -> Void)?
     var onCancel: (() -> Void)?
     var onEndEditing: () -> Void = {}
+    /// Read where the field is made, so the view showing it updates it when the zoom changes.
+    private let zoom = WindowZoom.shared.zoom
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
@@ -36,7 +38,11 @@ struct PlainTextField: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
-        field.font = font
+        let scaled = font.zoomed(by: zoom)
+        if field.font != scaled {
+            field.font = scaled
+            field.invalidateIntrinsicContentSize()
+        }
         field.placeholderString = placeholder
         field.appearance = NSAppearance(named: context.environment.colorScheme == .dark ? .darkAqua : .aqua)
         if field.stringValue != text {

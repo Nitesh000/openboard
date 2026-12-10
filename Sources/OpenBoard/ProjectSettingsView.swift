@@ -28,9 +28,9 @@ struct ProjectSettingsView: View {
                             TextField("Name", text: $draft.name)
                                 .labelsHidden()
                                 .textFieldStyle(.plain)
-                                .font(.title3.weight(.semibold))
+                                .font(.zoomed(.title3).weight(.semibold))
                             Text("Tasks show as \(draft.key.uppercased())-12")
-                                .font(.caption)
+                                .font(.zoomed(.caption))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -57,7 +57,7 @@ struct ProjectSettingsView: View {
                     }
                 } footer: {
                     Text("Opens beside the sidebar: colors, light or dark, intensity, and grain, shown live.")
-                        .font(.caption)
+                        .font(.zoomed(.caption))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -21,9 +21,9 @@ struct NewProjectPage: View {
                         .animation(.snappy(duration: 0.2), value: draft.icon)
                     VStack(spacing: 4) {
                         Text("New Project")
-                            .font(.title3.weight(.semibold))
+                            .font(.zoomed(.title3).weight(.semibold))
                         Text("Each project gets its own page, colors, and task ids.")
-                            .font(.caption)
+                            .font(.zoomed(.caption))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -58,7 +58,7 @@ struct NewProjectPage: View {
                                 .onSubmit(create)
                         }
                         Text("Tasks show as \(model.draftKey.isEmpty ? "KEY" : model.draftKey)-1")
-                            .font(.caption)
+                            .font(.zoomed(.caption))
                             .foregroundStyle(.secondary)
                             .padding(.leading, 40)
                     }
@@ -147,7 +147,7 @@ struct PlusPage: View {
                 model.beginNewProject()
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.zoomedSystem(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 52)
                     .background(Circle().fill(.tint))
@@ -156,7 +156,7 @@ struct PlusPage: View {
             .buttonStyle(.plain)
             .help("New Project (⇧⌘N)")
             Text("New Project")
-                .font(.subheadline.weight(.medium))
+                .font(.zoomed(.subheadline).weight(.medium))
                 .foregroundStyle(.secondary)
             Spacer()
             Spacer()
@@ -170,7 +170,7 @@ private extension View {
     func glassField() -> some View {
         textFieldStyle(.plain)
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: 30 * WindowZoom.shared.zoom)
             .liquidGlass(in: Capsule())
     }
 }

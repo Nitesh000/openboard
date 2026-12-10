@@ -166,7 +166,7 @@ struct TimelineLayoutView: View {
                 let dayWidth = geometry.size.width / CGFloat(max(window.count, 1))
                 VStack(spacing: 0) {
                     TimelineRuler(window: window, scale: scale, dayWidth: dayWidth)
-                        .frame(height: 34)
+                        .frame(height: 34 * WindowZoom.shared.zoom)
                     Divider()
                     if sections.allSatisfy(\.items.isEmpty) {
                         ContentUnavailableView("No Work Items", systemImage: "calendar.day.timeline.left",
@@ -197,7 +197,7 @@ struct TimelineLayoutView: View {
     private func header(_ window: TimelineWindow) -> some View {
         HStack(spacing: 10) {
             Text(window.title)
-                .font(.title3.weight(.semibold))
+                .font(.zoomed(.title3).weight(.semibold))
                 .monospacedDigit()
             Spacer()
             GlassTabs(selection: $scale, options: TimelineScale.allCases.map { ($0, $0.title) })
@@ -274,7 +274,9 @@ private struct TimelineRuler: View {
     let dayWidth: CGFloat
 
     var body: some View {
-        Canvas { context, size in
+        // Sizes and places follow View › Zoom In, like the rest of the text.
+        let zoom = WindowZoom.shared.zoom
+        return Canvas { context, size in
             // The first day names its month unless a new month starts too close to leave room.
             let room = Int((70 / max(dayWidth, 1)).rounded(.up))
             let monthSoon = window.days.prefix(room).dropFirst().contains(where: \.isMonthStart)
@@ -282,36 +284,36 @@ private struct TimelineRuler: View {
                 let x = CGFloat(index) * dayWidth
                 if day.isMonthStart || (index == 0 && !monthSoon) {
                     let month = Text(day.date.formatted(.dateTime.month(.abbreviated).year()))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11 * zoom, weight: .semibold))
                         .foregroundStyle(Color.secondary)
                     let resolved = context.resolve(month)
                     // A month starting near the right edge stays inside it.
                     let left = min(x + 6, size.width - resolved.measure(in: size).width - 6)
-                    context.draw(resolved, at: CGPoint(x: left, y: 10), anchor: .leading)
+                    context.draw(resolved, at: CGPoint(x: left, y: 10 * zoom), anchor: .leading)
                 }
                 let isToday = index == window.today
                 if scale == .quarter {
                     if isToday {
-                        context.fill(Path(ellipseIn: CGRect(x: x + dayWidth / 2 - 2.5, y: 28, width: 5, height: 5)),
+                        context.fill(Path(ellipseIn: CGRect(x: x + dayWidth / 2 - 2.5 * zoom, y: 28 * zoom, width: 5 * zoom, height: 5 * zoom)),
                                      with: .color(.accentColor))
                     }
                     guard day.isWeekStart else { continue }
                     let number = Text("\(day.number)")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .font(.system(size: 10 * zoom, weight: .medium).monospacedDigit())
                         .foregroundStyle(Color.secondary)
-                    context.draw(number, at: CGPoint(x: x + 4, y: 23), anchor: .leading)
+                    context.draw(number, at: CGPoint(x: x + 4, y: 23 * zoom), anchor: .leading)
                     continue
                 }
                 let label = scale == .weeks ? "\(day.weekday) \(day.number)" : "\(day.number)"
-                let center = CGPoint(x: x + dayWidth / 2, y: 24)
+                let center = CGPoint(x: x + dayWidth / 2, y: 24 * zoom)
                 if isToday {
-                    let width: CGFloat = scale == .weeks ? 50 : 20
-                    context.fill(Path(roundedRect: CGRect(x: center.x - width / 2, y: center.y - 8, width: width, height: 16),
-                                      cornerRadius: 8),
+                    let width: CGFloat = (scale == .weeks ? 50 : 20) * zoom
+                    context.fill(Path(roundedRect: CGRect(x: center.x - width / 2, y: center.y - 8 * zoom, width: width, height: 16 * zoom),
+                                      cornerRadius: 8 * zoom),
                                  with: .color(.accentColor))
                 }
                 let text = Text(label)
-                    .font(.system(size: 10.5, weight: isToday ? .bold : .medium).monospacedDigit())
+                    .font(.system(size: 10.5 * zoom, weight: isToday ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(isToday ? Color.white : day.isWeekend ? Color.secondary.opacity(0.6) : Color.secondary)
                 context.draw(text, at: center, anchor: .center)
             }
@@ -329,9 +331,9 @@ private struct TimelineLaneHeader: View {
         HStack(spacing: 8) {
             StatusIcon(status: lane.status)
             Text(lane.name)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.zoomedSystem(size: 12, weight: .semibold))
             Text("\(count)")
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(.zoomed(.caption).weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
             Button {
                 model.beginNewTask(in: lane)
@@ -376,7 +378,7 @@ private struct TimelineRow: View {
                 offscreen(isBefore: end < 0)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 30 * WindowZoom.shared.zoom, maxHeight: 30 * WindowZoom.shared.zoom, alignment: .leading)
         .clipped()
         .contextMenu { TaskMenu(model: model, task: task) }
         .accessibilityElement(children: .combine)
@@ -412,7 +414,7 @@ private struct TimelineRow: View {
                 .overlay(alignment: .trailing) {
                     if shift != 0 { dragLabel }
                 }
-                .frame(width: width, height: 22)
+                .frame(width: width, height: 22 * WindowZoom.shared.zoom)
             label
                 .padding(.leading, fitsInside ? 6 : width + 6)
                 .opacity(!fitsInside && shift != 0 ? 0 : 1)
@@ -441,7 +443,7 @@ private struct TimelineRow: View {
                 .strikethrough(isDone)
                 .foregroundStyle(isDone ? .secondary : .primary)
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.zoomedSystem(size: 11.5, weight: .medium))
         .lineLimit(1)
         .fixedSize()
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { labelWidth = $0 }
@@ -450,7 +452,7 @@ private struct TimelineRow: View {
     /// The due date the drag would give, just past the end of the bar.
     private var dragLabel: some View {
         Text("Due \(Day.label(for: Day.string(item.endDay, plusDays: shift)))")
-            .font(.caption.weight(.semibold))
+            .font(.zoomed(.caption).weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(.background))
@@ -467,7 +469,7 @@ private struct TimelineRow: View {
             Text(task.title)
             if !isBefore { Image(systemName: "chevron.right") }
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.zoomedSystem(size: 11.5, weight: .medium))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .padding(.horizontal, 8)

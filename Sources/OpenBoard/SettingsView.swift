@@ -169,7 +169,7 @@ private struct SidebarSettings: View {
                     .settingAnchor(.sidebarShowsPlanning)
             } footer: {
                 Text("Each project has its own color, gradient, intensity, and grain in Project Settings. Pin tasks and modules to a project's page from their menus, and click a section title to fold it. Click a project's dot at the bottom of the sidebar, press ⌥⌘← or ⌥⌘→, or ⌃1 to ⌃9 to switch.")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.secondary)
@@ -276,7 +276,7 @@ private struct PageFrameSection: View {
             Text(SettingEntry.pageFrameSection)
         } footer: {
             Text("The page sits on a rounded card with the project’s theme around it. Matching the window’s corners keeps the frame as wide at the corners as along the edges. ⌥⌘F turns the frame on or off.")
-                .font(.caption)
+                .font(.zoomed(.caption))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(.secondary)
@@ -301,7 +301,7 @@ private struct IconSettings: View {
                 Text(SettingEntry.appIconSection)
             } footer: {
                 Text("The Dock icon changes right away and keeps its look in light and dark mode. Finder picks it up on the next build.")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.secondary)
@@ -334,7 +334,7 @@ private struct AppIconPicker: View {
                                 }
                             }
                         Text(style.title)
-                            .font(.caption)
+                            .font(.zoomed(.caption))
                             .foregroundStyle(appIcon == style ? .primary : .secondary)
                     }
                     .contentShape(Rectangle())
@@ -383,7 +383,7 @@ private struct BoardSettings: View {
                 .settingAnchor(.cardStyle)
             } footer: {
                 Text("Liquid Glass cards let the project's theme show through the board.")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.secondary)

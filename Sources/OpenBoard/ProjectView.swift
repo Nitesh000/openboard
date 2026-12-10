@@ -31,10 +31,10 @@ private struct ProjectHeader: View {
         HStack(spacing: 14) {
             ProjectTitle(model: model, project: project)
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+                .font(.zoomed(.caption).weight(.semibold))
                 .foregroundStyle(.tertiary)
             Label(model.projectTab.title, systemImage: model.projectTab.symbol)
-                .font(.system(size: 13))
+                .font(.zoomedSystem(size: 13))
                 .foregroundStyle(.secondary)
             // On Overview the scope menus already name the module and dates.
             if model.projectTab == .workItems {
@@ -130,7 +130,7 @@ private struct ActiveScopeChips: View {
             .foregroundStyle(.secondary)
             .help("Show all work items")
         }
-        .font(.caption.weight(.medium))
+        .font(.zoomed(.caption).weight(.medium))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Capsule().fill(.quaternary.opacity(0.7)))
@@ -202,11 +202,11 @@ private struct FilterControls: View {
                 .disabled(!isActive)
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
+                .font(.zoomedSystem(size: 13, weight: .medium))
                 .foregroundStyle(isActive ? Color.accentColor : Color.primary)
-                .frame(width: 30, height: 24)
+                .frame(width: 30 * WindowZoom.shared.zoom, height: 24 * WindowZoom.shared.zoom)
                 .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
-                .frame(height: 28)
+                .frame(height: 28 * WindowZoom.shared.zoom)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -313,7 +313,7 @@ private struct DateRangeForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Custom Range").font(.headline)
+            Text("Custom Range").font(.zoomed(.headline))
             Picker("Date", selection: $field) {
                 ForEach(DateField.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
@@ -414,10 +414,10 @@ struct ListLayoutView: View {
                     HStack(spacing: 8) {
                         StatusIcon(status: lane.status)
                         Text(lane.name)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.zoomedSystem(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
                         Text("\(tasks.count)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .font(.zoomed(.caption).weight(.semibold).monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
@@ -455,7 +455,7 @@ struct WorkItemRow: View {
         HStack(spacing: 10) {
             KindIcon(kind: task.kind)
             Text(model.identifier(of: task))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .font(.zoomedSystem(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 56, alignment: .leading)
             Text(task.title)
@@ -480,11 +480,11 @@ struct WorkItemRow: View {
         HStack(spacing: 10) {
             KindIcon(kind: task.kind)
             Text(model.identifier(of: task))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .font(.zoomedSystem(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 56, alignment: .leading)
             if model.renamingTaskID == task.id && !showsProject {
-                TitleField(title: task.title, font: .body) { title in
+                TitleField(title: task.title, font: .zoomed(.body)) { title in
                     if let title { model.renameTask(task, to: title) } else { model.renamingTaskID = nil }
                 }
             } else {
@@ -501,7 +501,7 @@ struct WorkItemRow: View {
                     ProjectTile(icon: project.icon, size: 14)
                     Text(project.name).lineLimit(1)
                 }
-                .font(.caption)
+                .font(.zoomed(.caption))
                 .foregroundStyle(.secondary)
             }
             if let module = model.module(of: task) {
@@ -589,7 +589,7 @@ struct ProjectTitle: View {
                 TextField("Project name", text: $name)
                     .textFieldStyle(.plain)
                     .frame(minWidth: 140, maxWidth: 320)
-                    .font(.title3.weight(.semibold))
+                    .font(.zoomed(.title3).weight(.semibold))
                     .focused($isFocused)
                     .onSubmit(save)
                     .onExitCommand { model.renamingProjectID = nil }
@@ -601,7 +601,7 @@ struct ProjectTitle: View {
                     }
             } else {
                 Text(project.name)
-                    .font(.title3.weight(.semibold))
+                    .font(.zoomed(.title3).weight(.semibold))
                     .lineLimit(1)
                     .onTapGesture(count: 2) { model.beginRename(project) }
                     .help("Double-click to rename")

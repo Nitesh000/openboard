@@ -83,15 +83,15 @@ struct TaskCard: View {
                 HStack(spacing: 6) {
                     KindIcon(kind: task.kind)
                     Text(identifier)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.zoomedSystem(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
             if isRenaming, let onRename {
-                TitleField(title: task.title, font: .system(size: 13, weight: .medium), commit: onRename)
+                TitleField(title: task.title, font: .zoomedSystem(size: 13, weight: .medium), commit: onRename)
             } else {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.zoomedSystem(size: 13, weight: .medium))
                     .foregroundStyle(isDone ? .secondary : .primary)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,7 +219,7 @@ struct NewTaskField: View {
             )
             if count > 1 {
                 Text("Return adds \(count) tasks, one per line")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
             }
         }

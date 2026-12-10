@@ -25,7 +25,7 @@ struct TaskPanel: View {
                     model.openInSheet(task)
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.zoomedSystem(size: 11, weight: .semibold))
                         .frame(width: 26, height: 26)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
@@ -37,7 +37,7 @@ struct TaskPanel: View {
                     model.selectedTaskID = nil
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.zoomedSystem(size: 11, weight: .semibold))
                         .frame(width: 26, height: 26)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
@@ -165,7 +165,7 @@ struct TaskDetailView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Notes")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.zoomed(.subheadline).weight(.semibold))
                             Spacer()
                             if draft.notes != task.notes { SaveTextButton(action: saveText) }
                         }
@@ -189,7 +189,7 @@ struct TaskDetailView: View {
                             LabeledContent("Completed", value: Self.timestamp(completedAt))
                         }
                     }
-                    .font(.callout)
+                    .font(.zoomed(.callout))
                     .foregroundStyle(.secondary)
                     .padding(12)
                 }
@@ -252,7 +252,7 @@ struct TaskDetailView: View {
                 ProjectTile(icon: project.icon, size: 16)
                 Text(project.name)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.zoomedSystem(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             Text(model.identifier(of: task))
@@ -268,7 +268,7 @@ struct TaskDetailView: View {
             .controlSize(.mini)
             .help("Copy ID")
         }
-        .font(.caption.weight(.medium))
+        .font(.zoomed(.caption).weight(.medium))
         .foregroundStyle(.secondary)
     }
 
@@ -292,7 +292,7 @@ struct TaskDetailView: View {
                 if !labels.isEmpty { Divider() }
                 Button("Manage Labels…") { model.projectBeingEdited = model.project(of: task) }
             } label: {
-                Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+                Image(systemName: "plus").font(.zoomedSystem(size: 10, weight: .semibold))
             }
             .glassMenu(circle: true)
             .controlSize(.small)
@@ -375,15 +375,15 @@ private struct ChangeRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.zoomed(.subheadline).weight(.semibold))
                 Spacer()
                 Text(TaskDetailView.timestamp(change.at))
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
             }
             if change.field == "created" {
                 Text("In \(change.newValue)")
-                    .font(.callout)
+                    .font(.zoomed(.callout))
                     .foregroundStyle(.secondary)
             } else if change.field == "archived" || change.field == "restored" {
                 EmptyView()
@@ -392,12 +392,12 @@ private struct ChangeRow: View {
                     value(change.oldValue, isOld: true)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "arrow.turn.down.right")
-                            .font(.caption)
+                            .font(.zoomed(.caption))
                             .foregroundStyle(.tertiary)
                         value(change.newValue, isOld: false)
                     }
                 }
-                .font(.callout)
+                .font(.zoomed(.callout))
             }
         }
         .padding(10)
@@ -452,7 +452,7 @@ private struct GlassPicker<Value: Hashable, Options: View, Current: View>: View 
             HStack(spacing: 5) {
                 current()
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.zoomedSystem(size: 8, weight: .bold))
                     .foregroundStyle(.secondary)
             }
         }
@@ -469,7 +469,7 @@ private struct SaveTextButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .bold))
+                .font(.zoomedSystem(size: 10, weight: .bold))
         }
         .glassButton(prominent: true)
         .controlSize(.small)

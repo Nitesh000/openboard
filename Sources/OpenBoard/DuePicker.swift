@@ -23,7 +23,7 @@ struct DueDateButton: View {
                 // Like the property chips beside it in the sheet, which have none.
                 if !showsIcon {
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.zoomedSystem(size: 8, weight: .bold))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -168,9 +168,9 @@ private struct QuickPickRow: View {
             Spacer()
             Text(pick.hint)
                 .foregroundStyle(.secondary)
-                .font(.caption)
+                .font(.zoomed(.caption))
         }
-        .font(.callout)
+        .font(.zoomed(.callout))
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
@@ -214,12 +214,12 @@ struct MonthGrid: View {
         VStack(spacing: 6) {
             HStack {
                 Text(month.formatted(.dateTime.month(.wide).year()))
-                    .font(.callout.weight(.semibold))
+                    .font(.zoomed(.callout).weight(.semibold))
                 Spacer()
                 Button { step(months: -1) } label: { Image(systemName: "chevron.left") }
                     .glassButton(circle: true)
                     .help("Previous month")
-                Button { month = calendar.startOfMonth(for: .now) } label: { Image(systemName: "circle.fill").font(.system(size: 5)) }
+                Button { month = calendar.startOfMonth(for: .now) } label: { Image(systemName: "circle.fill").font(.zoomedSystem(size: 5)) }
                     .glassButton(circle: true)
                     .help("This month")
                 Button { step(months: 1) } label: { Image(systemName: "chevron.right") }
@@ -231,7 +231,7 @@ struct MonthGrid: View {
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
-                        .font(.caption2.weight(.semibold))
+                        .font(.zoomed(.caption2).weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .frame(height: 18)
                 }
@@ -286,7 +286,7 @@ private struct DayCell: View {
 
     var body: some View {
         Text(date.formatted(.dateTime.day()))
-            .font(.system(size: 12, weight: isToday || isSelected ? .semibold : .regular).monospacedDigit())
+            .font(.zoomedSystem(size: 12, weight: isToday || isSelected ? .semibold : .regular).monospacedDigit())
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isPast ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
             .frame(width: 28, height: 28)
             .background {

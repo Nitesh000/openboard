@@ -94,17 +94,17 @@ struct ProjectList: View {
             Spacer(minLength: 6)
             if let count = openCounts[project.id], count > 0 {
                 Text("\(count)")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .help("\(count) open work items")
             }
             Text(project.key)
-                .font(.caption.weight(.medium))
+                .font(.zoomed(.caption).weight(.medium))
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 8)
-        .frame(height: 30)
+        .frame(height: 30 * WindowZoom.shared.zoom)
         .background {
             RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                 .fill(highlighted == project.id ? Color.accentColor.opacity(0.18) : .clear)

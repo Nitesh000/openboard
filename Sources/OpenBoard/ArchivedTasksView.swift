@@ -14,7 +14,7 @@ struct ArchivedTasksView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 ProjectTile(icon: project.icon, size: 20)
-                Text("Archived in \(project.name)").font(.headline)
+                Text("Archived in \(project.name)").font(.zoomed(.headline))
                 Spacer()
             }
             .padding(14)
@@ -27,13 +27,13 @@ struct ArchivedTasksView: View {
                     HStack(spacing: 10) {
                         KindIcon(kind: task.kind)
                         Text(model.identifier(of: task))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .font(.zoomedSystem(size: 12, weight: .medium).monospacedDigit())
                             .foregroundStyle(.secondary)
                         Text(task.title).lineLimit(1)
                         Spacer(minLength: 8)
                         if let archivedAt = task.archivedAt {
                             Text(Date(timeIntervalSince1970: Double(archivedAt) / 1000), format: .relative(presentation: .named))
-                                .font(.caption)
+                                .font(.zoomed(.caption))
                                 .foregroundStyle(.secondary)
                         }
                         Button("Restore") {
@@ -57,7 +57,7 @@ struct ArchivedTasksView: View {
             }
             HStack {
                 Text("Agents archive instead of deleting, so nothing is lost by accident.")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { dismiss() }

@@ -42,24 +42,24 @@ struct NewTaskSheet: View {
                     ProjectTile(icon: project.icon, size: 18)
                     Text(project.name).foregroundStyle(.secondary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.zoomedSystem(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
                 Text(heading)
             }
-            .font(.headline)
+            .font(.zoomed(.headline))
             // Return in the title creates the work item; the description takes new lines. A pasted
             // list, or lines typed with ⌥↩, make one work item per line.
             TextField("Title", text: $draft.title, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.title2.weight(.semibold))
+                .font(.zoomed(.title2).weight(.semibold))
                 .focused($focused, equals: .title)
                 .lineLimit(1...8)
                 .onSubmit(finish)
             if titleCount > 1 && !isEditing {
                 Label("Creates \(titleCount) work items, one per line, each with the properties below.",
                       systemImage: "list.bullet")
-                    .font(.callout)
+                    .font(.zoomed(.callout))
                     .foregroundStyle(.secondary)
             }
             MarkdownEditor(text: $draft.notes, placeholder: "Add a description…")
