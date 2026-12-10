@@ -46,7 +46,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(greeting).font(.largeTitle.weight(.semibold))
+                        Text(greeting).font(.zoomed(.largeTitle).weight(.semibold))
                         Text(Date.now.formatted(date: .complete, time: .omitted))
                             .foregroundStyle(.secondary)
                     }
@@ -88,9 +88,9 @@ private struct ProjectProgressTile: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     ProjectTile(icon: project.icon, size: 24)
-                    Text(project.name).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(project.name).font(.zoomed(.callout).weight(.semibold)).lineLimit(1)
                     Spacer()
-                    Text(project.key).font(.caption2.weight(.semibold).monospaced()).foregroundStyle(.tertiary)
+                    Text(project.key).font(.zoomed(.caption2).weight(.semibold).monospaced()).foregroundStyle(.tertiary)
                 }
                 ProgressBar(fraction: progress.fraction, tint: Palette.color(project.color))
                 HStack {
@@ -98,7 +98,7 @@ private struct ProjectProgressTile: View {
                     Spacer()
                     Text(progress.percent)
                 }
-                .font(.caption)
+                .font(.zoomed(.caption))
                 .foregroundStyle(.secondary)
             }
             .padding(12)

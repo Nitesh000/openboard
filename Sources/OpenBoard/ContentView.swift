@@ -97,6 +97,8 @@ struct ContentView: View {
         .modifier(ProjectPrompts(model: model))
         .modifier(LanePrompts(model: model))
         .modifier(TaskAndErrorPrompts(model: model))
+        // Text without a font of its own, and control labels, follow View › Zoom In too.
+        .font(.zoomed(.body))
     }
 }
 

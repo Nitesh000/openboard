@@ -66,7 +66,7 @@ struct SearchPalette: View {
                         let items = results.filter { $0.section == section }
                         if !items.isEmpty {
                             Text(section.title)
-                                .font(.caption.weight(.semibold))
+                                .font(.zoomed(.caption).weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 10)
                                 .padding(.top, 8)
@@ -98,7 +98,7 @@ struct SearchPalette: View {
             Spacer()
             Text("Searches all projects and settings · runs commands")
         }
-        .font(.caption)
+        .font(.zoomed(.caption))
         .foregroundStyle(.tertiary)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -229,12 +229,12 @@ private struct SearchRow: View {
                 Text(project.name)
                 Spacer()
                 Text(project.key)
-                    .font(.caption.weight(.semibold).monospaced())
+                    .font(.zoomed(.caption).weight(.semibold).monospaced())
                     .foregroundStyle(.secondary)
             case .task(let task):
                 KindIcon(kind: task.kind)
                 Text(model.identifier(of: task))
-                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .font(.zoomedSystem(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 64, alignment: .leading)
                 Text(task.title)
@@ -259,7 +259,7 @@ private struct SearchRow: View {
                 Spacer(minLength: 8)
                 if let shortcut = command.shortcut {
                     Text(shortcut)
-                        .font(.caption.monospaced())
+                        .font(.zoomed(.caption).monospaced())
                         .foregroundStyle(.secondary)
                 }
             case .setting(let entry):
@@ -270,7 +270,7 @@ private struct SearchRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Text(entry.location)
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -291,7 +291,7 @@ private struct SearchRow: View {
             HStack(spacing: 5) {
                 ProjectTile(icon: project.icon, size: 14)
                 Text(project.name)
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

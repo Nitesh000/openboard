@@ -17,11 +17,13 @@ struct BoardView: View {
         showsBacklog ? model.lanes : model.boardLanes
     }
 
-    /// Lanes shrink a little (to `Board.minLaneWidth`) before the board scrolls sideways.
+    /// Lanes shrink a little (to `Board.minLaneWidth`) before the board scrolls sideways. Both widths
+    /// grow with View › Zoom In, like the text in the cards.
     private var laneWidth: CGFloat {
         let count = CGFloat(max(1, columns.count))
+        let zoom = WindowZoom.shared.zoom
         let room = viewportWidth - 32 - Board.laneSpacing * count - AddLaneColumn.collapsedWidth
-        return (room / count).clamped(to: Board.minLaneWidth...Board.laneWidth)
+        return (room / count).clamped(to: Board.minLaneWidth * zoom...Board.laneWidth * zoom)
     }
 
     var body: some View {
@@ -200,7 +202,7 @@ private struct LaneColumn: View {
             }
             if hiddenDoneCount > 0 {
                 Text("\(hiddenDoneCount) older hidden · \(doneWindow.title.lowercased()) shown")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
@@ -214,7 +216,7 @@ private struct LaneColumn: View {
 
     private var emptyHint: some View {
         Text(model.hasActiveFilters ? "No matching tasks" : "Drop tasks here")
-            .font(.callout)
+            .font(.zoomed(.callout))
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(
@@ -228,7 +230,7 @@ private struct LaneColumn: View {
             model.addingTaskInLaneID = lane.id
         } label: {
             Label("New task", systemImage: "plus")
-                .font(.system(size: 12, weight: .medium))
+                .font(.zoomedSystem(size: 12, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 6)
@@ -341,10 +343,10 @@ private struct LaneHeader: View {
         HStack(spacing: 8) {
             StatusIcon(status: lane.status)
             Text(lane.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.zoomedSystem(size: 13, weight: .semibold))
                 .lineLimit(1)
             Text("\(count)")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .font(.zoomedSystem(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 20, minHeight: 18)
@@ -417,7 +419,7 @@ private struct AddLaneColumn: View {
         if isEditing {
             TextField("Lane name", text: $name)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.zoomedSystem(size: 13, weight: .semibold))
                 .focused($isFocused)
                 .onAppear { isFocused = true }
                 .onSubmit {
@@ -434,7 +436,7 @@ private struct AddLaneColumn: View {
                 isEditing = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.zoomedSystem(size: 13, weight: .semibold))
                     .frame(width: Self.collapsedWidth, height: Self.collapsedWidth)
                     .contentShape(Circle())
                     .liquidGlass(in: Circle(), interactive: true)

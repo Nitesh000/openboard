@@ -62,10 +62,10 @@ struct ProjectGlyph: View {
             // No icon (removed with the picker's trash): a dot, like Arc's spaces without one.
             Circle().frame(width: size * 0.6, height: size * 0.6)
         } else if ProjectIcons.isEmoji(icon) {
-            Text(icon).font(.system(size: size * 1.15))
+            Text(icon).font(.zoomedSystem(size: size * 1.15))
         } else {
             Image(systemName: icon)
-                .font(.system(size: size, weight: .semibold))
+                .font(.zoomedSystem(size: size, weight: .semibold))
         }
     }
 }
@@ -79,11 +79,11 @@ struct ProjectTile: View {
         Group {
             if ProjectIcons.isEmoji(icon) {
                 Text(icon)
-                    .font(.system(size: size * 0.7))
+                    .font(.zoomedSystem(size: size * 0.7))
             } else {
                 // No icon shows a folder here; the bottom bar shows a dot instead (`ProjectGlyph`).
                 Image(systemName: icon.isEmpty ? "folder.fill" : icon)
-                    .font(.system(size: size * 0.62, weight: .medium))
+                    .font(.zoomedSystem(size: size * 0.62, weight: .medium))
                     .foregroundStyle(.primary)
             }
         }
@@ -130,7 +130,7 @@ struct KindIcon: View {
 
     var body: some View {
         Image(systemName: kind.symbol)
-            .font(.system(size: size * 0.62, weight: .semibold))
+            .font(.zoomedSystem(size: size * 0.62, weight: .semibold))
             .foregroundStyle(kind.color)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous).fill(kind.color.opacity(0.14)))
@@ -182,9 +182,9 @@ struct Chip<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 4) { content }
-            .font(.system(size: 11, weight: .medium))
+            .font(.zoomedSystem(size: 11, weight: .medium))
             .padding(.horizontal, 6)
-            .frame(height: 20)
+            .frame(height: 20 * WindowZoom.shared.zoom)
             .background(RoundedRectangle(cornerRadius: Corner.chip, style: .continuous).fill(.background.opacity(0.6)))
             .overlay(RoundedRectangle(cornerRadius: Corner.chip, style: .continuous).strokeBorder(.separator))
     }
@@ -307,17 +307,19 @@ struct GlassCapsule<Label: View>: View {
     @Environment(\.controlSize) private var controlSize
     @Environment(\.isEnabled) private var isEnabled
 
+    /// Grows with View › Zoom In, like its label.
     private var height: CGFloat {
-        switch controlSize {
+        let base: CGFloat = switch controlSize {
         case .mini, .small: 24
         case .large, .extraLarge: 34
         default: 28
         }
+        return base * WindowZoom.shared.zoom
     }
 
     var body: some View {
         label()
-            .font((controlSize == .large || controlSize == .extraLarge ? Font.body : .callout).weight(prominent ? .semibold : .medium))
+            .font(Font.zoomed(controlSize == .large || controlSize == .extraLarge ? .body : .callout).weight(prominent ? .semibold : .medium))
             .lineLimit(1)
             .foregroundStyle(Color.primary)
             .padding(.horizontal, isCircle ? 0 : height * 0.42)
@@ -357,10 +359,10 @@ struct GlassTabs<Value: Hashable>: View {
                     withAnimation(.snappy(duration: 0.25)) { selection = option.value }
                 } label: {
                     Text(option.title)
-                        .font(.callout.weight(.medium))
+                        .font(.zoomed(.callout).weight(.medium))
                         .foregroundStyle(isSelected ? Color.white : Color.primary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 22)
+                        .frame(height: 22 * WindowZoom.shared.zoom)
                         .background {
                             if isSelected {
                                 Capsule().fill(Color.accentColor).matchedGeometryEffect(id: "thumb", in: thumb)

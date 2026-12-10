@@ -163,11 +163,11 @@ struct SidebarSection<Content: View>: View {
             HStack(spacing: 4) {
                 Text(title)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.zoomedSystem(size: 9, weight: .bold))
                     .rotationEffect(.degrees(isFolded ? 0 : 90))
                 Spacer()
             }
-            .font(.caption.weight(.semibold))
+            .font(.zoomed(.caption).weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.top, 14)

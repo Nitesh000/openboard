@@ -13,6 +13,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var placeholder = ""
     /// Called when the editor gains (true) or loses (false) the keyboard.
     var onFocusChange: (Bool) -> Void = { _ in }
+    /// Read where the editor is made, so the view showing it updates it when the zoom changes.
+    private let zoom = WindowZoom.shared.zoom
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -51,6 +53,7 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
         context.coordinator.view = view
+        context.coordinator.zoom = zoom
         context.coordinator.restyle()
         return scroll
     }
@@ -80,11 +83,17 @@ struct MarkdownEditor: NSViewRepresentable {
             view.selectedRanges = selection.map { NSValue(range: NSRange(location: min($0.rangeValue.location, length), length: 0)) }
             context.coordinator.restyle()
         }
+        if context.coordinator.zoom != zoom {
+            context.coordinator.zoom = zoom
+            context.coordinator.restyle()
+        }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         var parent: MarkdownEditor
         weak var view: MarkdownTextView?
+        /// The zoom the text was last styled at.
+        var zoom: Double = 1
         /// The paragraphs shown as raw Markdown: those under the selection while the editor is focused.
         private var activeRange: NSRange?
 
@@ -363,8 +372,9 @@ nonisolated final class MarkdownLayoutManager: NSLayoutManager {
 /// Sets the attributes Live Preview needs: styles everywhere, and hidden characters and symbols on
 /// lines outside `active`.
 enum MarkdownStyler {
-    static let bodyFont = NSFont.systemFont(ofSize: NSFont.systemFontSize + 1)
-    static let codeFont = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    // At the window zoom (View › Zoom In); the editor restyles when it changes.
+    static var bodyFont: NSFont { NSFont.systemFont(ofSize: NSFont.systemFontSize + 1).zoomed() }
+    static var codeFont: NSFont { NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular).zoomed() }
     static var baseAttributes: [NSAttributedString.Key: Any] {
         [.font: bodyFont, .foregroundColor: NSColor.labelColor]
     }
@@ -447,14 +457,14 @@ enum MarkdownStyler {
     nonisolated static var codeBackground: NSColor { NSColor.secondaryLabelColor.withAlphaComponent(0.12) }
 
     /// A fence line with a language, away from the caret: the language, small.
-    private static let fenceLabel: [NSAttributedString.Key: Any] = {
+    private static var fenceLabel: [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.firstLineHeadIndent = codePadding
         style.headIndent = codePadding
-        style.maximumLineHeight = 16
+        style.maximumLineHeight = 16 * WindowZoom.shared.zoom
         style.paragraphSpacingBefore = 8
-        return [.font: NSFont.monospacedSystemFont(ofSize: 10, weight: .medium), .paragraphStyle: style]
-    }()
+        return [.font: NSFont.monospacedSystemFont(ofSize: 10, weight: .medium).zoomed(), .paragraphStyle: style]
+    }
 
     /// An empty fence line, away from the caret: a sliver, so the panel hugs its code.
     private static let fenceGap: [NSAttributedString.Key: Any] = {
@@ -529,7 +539,7 @@ enum MarkdownStyler {
         if let match = heading.firstMatch(in: raw, range: local) {
             let level = match.range(at: 1).length
             let size: CGFloat = [22, 18, 16, 15, 14, 14][level - 1]
-            storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .semibold), range: line)
+            storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .semibold).zoomed(), range: line)
             dim(match.range)
             hide(match.range)
             contentStart = match.range.length

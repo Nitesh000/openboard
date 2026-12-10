@@ -32,16 +32,13 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 12) {
             // The title bar row: traffic lights, then the sidebar button, on the lights' center line
             // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window.
-            // The lights don't zoom (View › Zoom In) and everything here does, so the room left for
-            // them and the row's height shrink by the zoom: the button stays beside them, on their line.
             // (The header's leading inset is 16 and the row's spacing 6.)
-            let zoom = WindowZoom.shared.zoom
             HStack(spacing: 6) {
-                Color.clear.frame(width: max(0, (Sidebar.trafficLightsWidth - 2) / zoom - 22))
+                Color.clear.frame(width: max(0, Sidebar.trafficLightsWidth - 2 - 22))
                 SidebarToggle(model: model)
                 Spacer()
             }
-            .frame(height: Sidebar.titleBarRowHeight / zoom)
+            .frame(height: Sidebar.titleBarRowHeight)
             .contentShape(Rectangle())
             .gesture(WindowDragGesture())
             .allowsWindowActivationEvents(true)
@@ -282,7 +279,7 @@ struct SidebarRow: View {
     private var label: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: tint == nil ? 13 : 8))
+                .font(.zoomedSystem(size: tint == nil ? 13 : 8))
                 .frame(width: 18)
                 .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? (isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
             Text(title)
@@ -290,12 +287,12 @@ struct SidebarRow: View {
             Spacer(minLength: 4)
             if let detail {
                 Text(detail)
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 28)
+        .frame(height: 28 * WindowZoom.shared.zoom)
         .background {
             // The selected row sits on glass, like the sidebar's other controls.
             if isSelected {
@@ -317,12 +314,12 @@ struct SearchButton: View {
             let shape = RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+                    .font(.zoomedSystem(size: 13))
                     .frame(width: 18)
                 Text("Search")
                 Spacer(minLength: 8)
                 Text("⌘K")
-                    .font(.caption.weight(.medium))
+                    .font(.zoomed(.caption).weight(.medium))
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(.secondary)

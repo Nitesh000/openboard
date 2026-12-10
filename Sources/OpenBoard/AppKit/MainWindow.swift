@@ -34,8 +34,6 @@ struct MainWindowSetup: NSViewRepresentable {
             guard let window, lights == nil else { return }
             window.isRestorable = false
             lights = TrafficLights(window: window)
-            // Not while AppKit is still adding this view to the window.
-            DispatchQueue.main.async { WindowZoom.shared.attach(window) }
             if !Launch.isTest {
                 window.setFrameUsingName("Main")
                 window.setFrameAutosaveName("Main")
@@ -121,95 +119,5 @@ final class TrafficLights {
             )
             if button.frame.origin != origin { button.setFrameOrigin(origin) }
         }
-    }
-}
-
-/// View › Zoom In and Zoom Out (⌘= and ⌘-), like a browser: the whole window draws larger or smaller
-/// and lays out for the room that leaves. SwiftUI lays a hosting view out by its frame, so at launch
-/// the window's SwiftUI view moves into a container whose coordinates are scaled: the hosting view's
-/// frame is the room left at that zoom, and AppKit draws it scaled up or down. AppKit views inside
-/// (text fields, the notes editor) scale with it, and clicks land where they look. The move happens
-/// once, at launch: leaving the window and coming back runs `onAppear` and restarts `.task`s, which
-/// would cut into whatever was being edited if it happened at the first zoom.
-@MainActor @Observable
-final class WindowZoom {
-    static let shared = WindowZoom()
-    static let steps: [Double] = [0.75, 0.85, 1, 1.1, 1.25, 1.5, 1.75, 2]
-
-    @ObservationIgnored private weak var window: NSWindow?
-    /// Read from the settings once; the menu items observe it.
-    private var level: Double = {
-        let saved = Launch.defaults.double(forKey: SettingKey.windowZoom)
-        return saved > 0 ? saved : 1
-    }()
-
-    func attach(_ window: NSWindow) {
-        self.window = window
-        apply()
-    }
-
-    var zoom: Double {
-        get { level }
-        set {
-            level = min(max(newValue, Self.steps.first ?? 1), Self.steps.last ?? 1)
-            Launch.defaults.set(level == 1 ? nil : level, forKey: SettingKey.windowZoom)
-            apply()
-        }
-    }
-
-    var canZoomIn: Bool { zoom < (Self.steps.last ?? 1) - 0.001 }
-    var canZoomOut: Bool { zoom > (Self.steps.first ?? 1) + 0.001 }
-
-    func zoomIn() {
-        zoom = Self.steps.first { $0 > zoom + 0.001 } ?? zoom
-    }
-
-    func zoomOut() {
-        zoom = Self.steps.last { $0 < zoom - 0.001 } ?? zoom
-    }
-
-    func reset() {
-        zoom = 1
-    }
-
-    private func apply() {
-        guard let window else { return }
-        if let container = window.contentView as? ZoomContainer {
-            container.zoom = level
-            return
-        }
-        guard let hosting = window.contentView else { return }
-        let container = ZoomContainer(frame: hosting.frame)
-        window.contentView = container
-        container.host(hosting)
-        container.zoom = level
-    }
-}
-
-/// The window's content view once it has been zoomed: holds the SwiftUI view, laid out for its frame
-/// divided by `zoom`, and draws it scaled by `zoom`.
-final class ZoomContainer: NSView {
-    var zoom: Double = 1 {
-        didSet { if zoom != oldValue { fit() } }
-    }
-    private weak var hosted: NSView?
-
-    func host(_ view: NSView) {
-        view.autoresizingMask = []
-        addSubview(view)
-        hosted = view
-        fit()
-    }
-
-    override func setFrameSize(_ size: NSSize) {
-        super.setFrameSize(size)
-        fit()
-    }
-
-    private func fit() {
-        let size = NSSize(width: frame.width / zoom, height: frame.height / zoom)
-        if bounds.size != size { setBoundsSize(size) }
-        hosted?.frame = NSRect(origin: .zero, size: size)
-        needsDisplay = true
     }
 }

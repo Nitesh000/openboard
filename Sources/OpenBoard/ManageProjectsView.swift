@@ -52,7 +52,7 @@ struct ManageProjectsView: View {
 
             HStack {
                 Text("Drag projects to change their order in the sidebar.")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { dismiss() }
@@ -80,7 +80,7 @@ struct ManageProjectsView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(project.name)
                 Text(project.key)
-                    .font(.caption.monospaced())
+                    .font(.zoomed(.caption).monospaced())
                     .foregroundStyle(.secondary)
             }
             Spacer()

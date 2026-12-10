@@ -17,8 +17,6 @@ enum SnapshotRunner {
 
         NSApp.activate()
         try? await Task.sleep(for: .milliseconds(800))
-        // The zoom container takes the window's view in at launch, which restarts this task: let the
-        // restarted one run.
         guard !Task.isCancelled else { return }
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else {
             log("SNAPSHOT no window")
@@ -462,22 +460,23 @@ enum SnapshotRunner {
         model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
         try? await Task.sleep(for: .milliseconds(400))
 
-        // Zoom: the window draws larger and lays out for less room.
+        // Zoom: fonts grow and the layout reflows, with no scaled drawing (which blurred text and
+        // threw clicks off).
         NSApp.appearance = NSAppearance(named: .aqua)
         let zoom = WindowZoom.shared
         zoom.zoomIn()
         zoom.zoomIn()
         try? await Task.sleep(for: .milliseconds(700))
-        let bounds = window.contentView?.bounds.size ?? .zero
-        log("ZOOM in twice -> \(zoom.zoom), content laid out at \(Int(bounds.width)) by \(Int(bounds.height))")
-        capture(window, to: output.appending(path: "zoom-125-light.png"))
+        let content = window.contentView
+        log("ZOOM in twice -> \(zoom.zoom), notes font \(MarkdownStyler.bodyFont.pointSize) pt, content bounds = frame \(content?.bounds.size == content?.frame.size)")
+        capture(window, to: output.appending(path: "zoom-120-light.png"))
         zoom.reset()
         zoom.zoomOut()
         try? await Task.sleep(for: .milliseconds(700))
-        capture(window, to: output.appending(path: "zoom-85-light.png"))
+        capture(window, to: output.appending(path: "zoom-90-light.png"))
         zoom.reset()
         try? await Task.sleep(for: .milliseconds(400))
-        log("ZOOM reset -> \(zoom.zoom), bounds \(Int(window.contentView?.bounds.width ?? 0)) frame \(Int(window.contentView?.frame.width ?? 0))")
+        log("ZOOM reset -> \(zoom.zoom), notes font \(MarkdownStyler.bodyFont.pointSize) pt")
     }
 
     /// Finds a setting with ⌘K and presses Return: the Settings window opens on its pane with the row

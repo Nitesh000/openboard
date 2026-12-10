@@ -29,7 +29,7 @@ struct IconPicker: View {
             case .icon:
                 ScrollView {
                     GlyphGrid(items: ProjectIcons.all, selected: icon, pick: { icon = $0 }) { name in
-                        Image(systemName: name).font(.system(size: 15, weight: .medium))
+                        Image(systemName: name).font(.zoomedSystem(size: 15, weight: .medium))
                     }
                 }
                 .scrollIndicators(.never)
@@ -47,13 +47,13 @@ struct IconPicker: View {
                 TextField("Search", text: $query).textFieldStyle(.plain)
             }
             .padding(.horizontal, 10)
-            .frame(height: 28)
+            .frame(height: 28 * WindowZoom.shared.zoom)
             .liquidGlass(in: RoundedRectangle(cornerRadius: Corner.row, style: .continuous))
             ScrollViewReader { proxy in
                 ScrollView {
                     let items = query.trimmingCharacters(in: .whitespaces).isEmpty ? EmojiCatalog.all : EmojiCatalog.search(query)
                     GlyphGrid(items: items, selected: icon, pick: { icon = $0 }) { emoji in
-                        Text(emoji).font(.system(size: 20))
+                        Text(emoji).font(.zoomedSystem(size: 20))
                     }
                 }
                 Divider()

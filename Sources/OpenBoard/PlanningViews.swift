@@ -60,7 +60,7 @@ struct OverviewView: View {
         HStack(alignment: .top, spacing: 14) {
             ProjectTile(icon: project.icon, size: 48)
             VStack(alignment: .leading, spacing: 4) {
-                Text(project.name).font(.title2.weight(.semibold))
+                Text(project.name).font(.zoomed(.title2).weight(.semibold))
                 Text(project.notes.isEmpty ? "No description yet." : project.notes)
                     .foregroundStyle(.secondary)
             }
@@ -101,13 +101,13 @@ struct OverviewView: View {
                         HStack(spacing: 6) {
                             Circle().fill(status.barColor).frame(width: 8, height: 8)
                             Text("\(status.title) \(tasks.filter { $0.status == status }.count)")
-                                .font(.caption)
+                                .font(.zoomed(.caption))
                                 .foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
                     Text("\(TaskProgress(tasks).percent) done")
-                        .font(.caption.weight(.semibold))
+                        .font(.zoomed(.caption).weight(.semibold))
                 }
             }
         }
@@ -127,9 +127,9 @@ struct OverviewView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Circle().fill(Palette.color(label.color)).frame(width: 8, height: 8)
-                                    Text(label.name).font(.callout.weight(.medium))
+                                    Text(label.name).font(.zoomed(.callout).weight(.medium))
                                     Spacer()
-                                    Text("\(progress.done)/\(progress.total)").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(progress.done)/\(progress.total)").font(.zoomed(.caption)).foregroundStyle(.secondary)
                                 }
                                 ProgressBar(fraction: progress.fraction)
                             }
@@ -164,9 +164,9 @@ struct OverviewView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(module.name).font(.callout.weight(.medium))
+                                    Text(module.name).font(.zoomed(.callout).weight(.medium))
                                     Spacer()
-                                    Text("\(progress.done)/\(progress.total)").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(progress.done)/\(progress.total)").font(.zoomed(.caption)).foregroundStyle(.secondary)
                                 }
                                 ProgressBar(fraction: progress.fraction)
                             }
@@ -200,10 +200,10 @@ private struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol)
-                .font(.caption.weight(.medium))
+                .font(.zoomed(.caption).weight(.medium))
                 .foregroundStyle(tint)
             Text("\(value)")
-                .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                .font(.zoomedSystem(size: 26, weight: .semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -220,7 +220,7 @@ struct Card<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: symbol)
-                .font(.headline)
+                .font(.zoomed(.headline))
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,10 +327,10 @@ private struct LabelCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Circle().fill(Palette.color(label.color)).frame(width: 10, height: 10)
-                Text(label.name).font(.headline).lineLimit(1)
+                Text(label.name).font(.zoomed(.headline)).lineLimit(1)
                 Spacer()
                 Text("\(tasks.count) \(tasks.count == 1 ? "item" : "items")")
-                    .font(.caption)
+                    .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
             }
             ProgressBar(fraction: progress.fraction)
@@ -339,7 +339,7 @@ private struct LabelCard: View {
                 Spacer()
                 Text(progress.percent).fontWeight(.semibold)
             }
-            .font(.caption)
+            .font(.zoomed(.caption))
             .foregroundStyle(.secondary)
             Button("View on Board") { model.showWorkItems(label: label) }
                 .glassButton()
@@ -391,7 +391,7 @@ private struct ModuleCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "shippingbox.fill").foregroundStyle(.tint)
-                Text(module.name).font(.headline).lineLimit(1)
+                Text(module.name).font(.zoomed(.headline)).lineLimit(1)
                 Spacer()
                 Menu {
                     Button("Edit…") { model.moduleBeingEdited = module }
@@ -403,7 +403,7 @@ private struct ModuleCard: View {
                 .controlSize(.small)
             }
             Text(module.description.isEmpty ? "No description." : module.description)
-                .font(.callout)
+                .font(.zoomed(.callout))
                 .foregroundStyle(.secondary)
                 .lineLimit(2, reservesSpace: true)
             ProgressBar(fraction: progress.fraction)
@@ -412,7 +412,7 @@ private struct ModuleCard: View {
                 Spacer()
                 Text(progress.percent).fontWeight(.semibold)
             }
-            .font(.caption)
+            .font(.zoomed(.caption))
             .foregroundStyle(.secondary)
             Button("View on Board") { model.showWorkItems(module: module) }
                 .glassButton()

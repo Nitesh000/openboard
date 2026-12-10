@@ -124,7 +124,7 @@ private struct ModePicker: View {
                     mode = choice
                 } label: {
                     Image(systemName: symbol)
-                        .font(.system(size: 15))
+                        .font(.zoomedSystem(size: 15))
                         .foregroundStyle(mode == choice ? .primary : .secondary)
                         .frame(width: 34, height: 34)
                         .overlay {
@@ -268,7 +268,7 @@ private struct AddRemoveButtons: View {
             .help("Add a color (up to three)")
         }
         .buttonStyle(.borderless)
-        .font(.system(size: 14, weight: .medium))
+        .font(.zoomedSystem(size: 14, weight: .medium))
         .foregroundStyle(.secondary)
     }
 }
