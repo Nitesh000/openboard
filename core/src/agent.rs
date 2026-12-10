@@ -269,8 +269,10 @@ impl Context {
             "type": task.kind.as_str(),
             "priority": task.priority.as_str(),
             "due": task.due_date.as_ref().map(|_| task.due_text()),
-            "labels": task.label_ids.iter()
-                .filter_map(|id| self.labels.iter().find(|label| &label.id == id).map(|label| label.name.clone()))
+            // In the project's label order: the store keeps no order for a task's labels.
+            "labels": self.labels.iter()
+                .filter(|label| task.label_ids.contains(&label.id))
+                .map(|label| label.name.clone())
                 .collect::<Vec<_>>(),
             "module": task.module_id.as_ref()
                 .and_then(|id| self.modules.iter().find(|module| &module.id == id).map(|module| module.name.clone())),
