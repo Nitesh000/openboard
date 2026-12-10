@@ -51,8 +51,8 @@ enum SnapshotRunner {
                              moduleScope: model.modules(forProject: project.id).first?.id,
                              dateFilter: DateFilter.Preset.updatedMonth.filter),
                 SnapshotPage(name: "list", destination: destination, layout: .list),
-                SnapshotPage(name: "calendar", destination: destination, layout: .calendar),
-                SnapshotPage(name: "calendar-inspector", destination: destination, layout: .calendar, selectsTask: true),
+                SnapshotPage(name: "timeline", destination: destination, layout: .timeline),
+                SnapshotPage(name: "timeline-inspector", destination: destination, layout: .timeline, selectsTask: true),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),
                 SnapshotPage(name: "search", destination: destination, searches: true),
@@ -427,31 +427,38 @@ enum SnapshotRunner {
             host.orderOut(nil)
         }
 
-        // The calendar: a week, and moving a work item to another day keeps its time.
-        model.defaults.set(WorkLayout.calendar.rawValue, forKey: SettingKey.workLayout)
-        model.defaults.set(CalendarSpan.week.rawValue, forKey: SettingKey.calendarSpan)
-        model.calendarAnchor = .now
+        // The timeline: two weeks; dragging a bar moves the due date and keeps its time.
+        model.defaults.set(WorkLayout.timeline.rawValue, forKey: SettingKey.workLayout)
+        model.defaults.set(TimelineScale.weeks.rawValue, forKey: SettingKey.timelineScale)
+        model.timelineAnchor = .now
         for (mode, appearance) in modes {
             NSApp.appearance = NSAppearance(named: appearance)
             try? await Task.sleep(for: .milliseconds(700))
-            capture(window, to: output.appending(path: "calendar-week-\(mode).png"))
+            capture(window, to: output.appending(path: "timeline-weeks-\(mode).png"))
         }
         NSApp.appearance = NSAppearance(named: .aqua)
-        if var timed = model.tasks.first(where: { $0.dueDate != nil }) {
+        let weeks = TimelineWindow(anchor: .now, scale: .weeks)
+        if var timed = model.tasks.first(where: { $0.dueDate != nil && $0.status != .done }), let due = timed.dueDate {
             timed.dueTime = "11:15"
             model.save(timed)
-            let target = Day.string(daysFromToday: 1)
-            model.setDueDate(target, ofTasks: [timed.id])
+            let target = Day.string(due, plusDays: 2)
+            model.setDueDate(target, of: timed.id)
             let moved = model.tasks.first { $0.id == timed.id }
-            log("CALENDAR moved \(model.identifier(of: timed)) to tomorrow -> due \(moved?.dueDate == target), time kept \(moved?.dueTime ?? "none")")
-            model.setDueDate(nil, ofTasks: [timed.id])
-            let cleared = model.tasks.first { $0.id == timed.id }
-            log("CALENDAR dropped on the tray -> due \(cleared?.dueDate ?? "none"), time \(cleared?.dueTime ?? "none")")
+            log("TIMELINE dragged \(model.identifier(of: timed)) two days -> due \(moved?.dueDate == target), time kept \(moved?.dueTime ?? "none")")
+            if let moved {
+                let item = TimelineItem(task: moved, window: weeks)
+                log("TIMELINE bar ends on its due day \(item.end == weeks.index(ofDay: target)), starts on creation \(item.start <= item.end)")
+            }
         }
-        model.beginNewTask(due: Day.string(daysFromToday: 3))
-        log("CALENDAR day + -> sheet due \(model.taskDraft?.dueDate == Day.string(daysFromToday: 3))")
-        model.taskDraft = nil
-        model.defaults.set(CalendarSpan.month.rawValue, forKey: SettingKey.calendarSpan)
+        if let open = model.tasks.first(where: { $0.dueDate == nil && $0.status != .done }) {
+            log("TIMELINE undated open item runs to today \(TimelineItem(task: open, window: weeks).end == weeks.today)")
+        }
+        let anchor = model.timelineAnchor
+        model.moveTimeline(by: 1)
+        let moved = Calendar.current.dateComponents([.day], from: anchor, to: model.timelineAnchor).day ?? 0
+        log("TIMELINE later moves 2 Weeks by \(moved) days")
+        model.timelineAnchor = .now
+        model.defaults.set(TimelineScale.month.rawValue, forKey: SettingKey.timelineScale)
         model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
         try? await Task.sleep(for: .milliseconds(400))
 

@@ -16,7 +16,7 @@ enum SettingKey {
     static let workLayout = "workLayout"
     static let doneWindow = "doneWindow"
     static let taskSort = "taskSort"
-    static let calendarSpan = "calendarSpan"
+    static let timelineScale = "timelineScale"
     static let windowZoom = "windowZoom"
     static let launchPage = "launchPage"
     static let lastProjectID = "lastProjectID"
@@ -187,7 +187,7 @@ enum LaunchPage: String, CaseIterable, Identifiable {
 }
 
 enum WorkLayout: String, CaseIterable, Identifiable {
-    case kanban, list, calendar
+    case kanban, list, timeline
 
     var id: Self { self }
 
@@ -195,7 +195,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "Kanban"
         case .list: "List"
-        case .calendar: "Calendar"
+        case .timeline: "Timeline"
         }
     }
 
@@ -203,7 +203,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "rectangle.split.3x1"
         case .list: "list.bullet"
-        case .calendar: "calendar"
+        case .timeline: "calendar.day.timeline.left"
         }
     }
 }
