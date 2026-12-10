@@ -11,7 +11,9 @@ shows in the app within a second, and each edit is kept in the task's History.
 - Status is a lane. Use the lane name ("In Progress", "Review") or a status word:
   `backlog`, `todo`, `doing`, `done`. A project may have several lanes of one status.
 - Labels and modules are named per project. Unknown names are refused with the list of real ones;
-  run `openboard projects` to see them. Agents can't create labels or modules.
+  run `openboard projects` to see them. Agents can create, rename, and recolor labels, but not
+  modules. Label colors: `indigo`, `blue`, `teal`, `green`, `yellow`, `orange`, `red`, `pink`,
+  `purple`, `gray`.
 - Priority: `none`, `low`, `medium`, `high`, `urgent`. Type: `task`, `bug`, `feature`, `improvement`.
 - Due dates are `YYYY-MM-DD`, with an optional time: `2026-12-01 14:30`. Anywhere a day is asked
   for, `today`, `yesterday`, `tomorrow`, and offsets like `-7d` or `+2w` work too.
@@ -40,6 +42,10 @@ openboard done WEB-12                               move to the Done lane
 openboard archive WEB-12                            hide it from the board; kept, with its history
 openboard restore WEB-12                            bring an archived item back to its lane
 openboard delete WEB-12 --yes                       delete for good (no undo); prefer archive
+openboard label WEB "Needs review" [--color teal]   create a label (unique name; a free color if none)
+openboard edit-label WEB "Needs review" [--name …] [--color …]
+                                                    rename or recolor it; work items keep it
+openboard delete-label WEB "Needs review" --yes     delete it and take it off every item (no undo)
 openboard mcp                                       run as an MCP server on stdin and stdout
 ```
 
@@ -56,16 +62,18 @@ change some. `--append-notes` adds a paragraph to the notes; prefer it to rewrit
 
 Add it to Claude Code with `claude mcp add openboard -- openboard mcp`. Tools: `list_projects`,
 `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`,
-`restore_task`. They take the same fields as the command, in snake_case (`append_notes`,
-`add_labels`, `include_done`, `archived`, `updated_from`, `due_to`, `no_due`, `sort`, `limit`,
-`history_since`). There is no delete tool: archive instead, which the user
-can undo in the app.
+`restore_task`, `create_label`, `update_label`. They take the same fields as the command, in
+snake_case (`append_notes`, `add_labels`, `include_done`, `archived`, `updated_from`, `due_to`,
+`no_due`, `sort`, `limit`, `history_since`; `update_label` takes `label` and a new `name`). There
+is no delete tool: archive instead, which the user can undo in the app. Labels are deleted only
+from the command, or in the app.
 
 ## Good habits
 
 - Read before you write: `show` the task, or `tasks` the lane, so you don't duplicate work.
 - Read only what you need. To catch up, ask for what changed (`updated_from: -1d`) instead of
   listing everything, and add a `limit`; `history_since` trims a long history.
+- Use the labels a project has before making new ones; create one only when none fits.
 - Keep titles short and put detail in notes. Add what you did with `append_notes`.
 - Move a task to `doing` when you start it and to `done` when it's finished.
 - The data is the user's own. To get rid of a duplicate or dropped item, archive it; delete only
@@ -88,7 +96,7 @@ Rust core plus a SwiftUI app, local SQLite data, no server, no Xcode project.
 
 - `core/` Rust crate `openboard-core`: models, rules, SQLite (`rusqlite`, bundled), JSON export and import. All logic and validation live here.
   - `src/store.rs` the `ProjectStore` object exported to Swift; task edits record a `TaskChange` each (the task's history). `src/db.rs` schema migrations and queries. `src/transfer.rs` export and import. `src/search.rs` the ⌘K search: every word must match somewhere (title, notes, id, labels, module, cycle, project), ranked, any script. `src/dates.rs` local calendar days for agents (`today`, `-7d`, `2026-12-01 14:30`), with SQLite doing the date math, so there's no date crate. A task's `updated_at` is its newest history entry (worked out in `TASK_COLUMNS`, never stored); `due_time` (`HH:MM`) is stored and needs a `due_date`.
-  - `src/agent.rs` what agents use: tools (`list_projects`, `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`, `restore_task`, plus `delete_task` for the command only: agents archive instead) that take names people see (`WEB-12`, lane names, label names), the MCP handler, and the command-line parser. `src/bin/openboard.rs` is the `openboard` command (`openboard mcp` serves MCP on stdio). The first part of `AGENTS.md` (above its marker line) is the guide built into the binary (`openboard help`, MCP `instructions`), so keep it in step with the tools.
+  - `src/agent.rs` what agents use: tools (`list_projects`, `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`, `restore_task`, `create_label`, `update_label`, plus `delete_task` and `delete_label` for the command only: agents archive instead) that take names people see (`WEB-12`, lane names, label names), the MCP handler, and the command-line parser. `src/bin/openboard.rs` is the `openboard` command (`openboard mcp` serves MCP on stdio). The first part of `AGENTS.md` (above its marker line) is the guide built into the binary (`openboard help`, MCP `instructions`), so keep it in step with the tools.
 - `Sources/OpenBoardCore/` and `Sources/OpenBoardCoreFFI/include/` are generated by `build.sh` (UniFFI). Never edit them; they are git-ignored.
 - `Sources/OpenBoard/` the SwiftUI app. `AppModel.swift` holds state and calls the store (projects, labels, modules, and lanes in `AppModel+Projects.swift`; work items, export, and import in `AppModel+Tasks.swift`); views stay thin. The loaded arrays are written only in `AppModel.swift` (`reload`, the `replaceLocally` helpers), and `attempt` wraps every store call so a failure shows as `errorMessage`. `Entry.swift` is `@main`: the app, or the agent command when started as `openboard`.
   - Window (`ContentView.swift`): no title bar and no split view. The sidebar and the page sit side by side on one background (sidebar material plus the project theme); the page is a rounded card inset by the page frame (Settings > Appearance, ⌥⌘F), so sidebar and frame read as one surface. The sidebar resizes by its edge (210 to 320 pt) and hides with ⌘S (`model.isSidebarVisible`); hidden, it takes the traffic lights with it and peeks in from the left edge. The selected work item opens in `TaskPanel` (`TaskDetailView.swift`) on the right, on the same background, with Details and History tabs. Title and notes save after a 2 s pause, on Return, on leaving the field, or with the ✓ that shows while they're unsaved; everything else saves at once. The store folds a title or notes change into the previous one to the same field within a minute (`record_text`), so History shows one entry per edit. Replacing the `.sidebar` command group drops groups placed `before: .sidebar`, so the View menu items all live in one `CommandGroup(replacing: .sidebar)`.
