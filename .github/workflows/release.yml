@@ -40,6 +40,10 @@ jobs:
       - name: Test the core
         working-directory: core
         run: cargo test --locked
+      # Every version runs the app's checks before it ships: board drags, scroll bars, notes, History,
+      # shortcuts, and the rest. A failed check stops the release. (The DMG build leaves the checks out.)
+      - name: Check the app
+        run: ./build.sh && tools/snap.sh
       - name: Build the app and the DMG
         run: |
           [[ "$GITHUB_REF_TYPE" == tag ]] || { echo "Run this on a tag (Use workflow from › Tags), like v0.1.0."; exit 1; }

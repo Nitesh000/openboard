@@ -62,30 +62,36 @@ struct NewTaskSheet: View {
                     .font(.zoomed(.callout))
                     .foregroundStyle(.secondary)
             }
-            MarkdownEditor(text: $draft.notes, placeholder: "Add a description…")
-                .frame(minHeight: 220, maxHeight: 460)
+            MarkdownEditor(text: $draft.notes, placeholder: "Add a description…", minHeight: 220)
+                .frame(maxHeight: 460)
 
             FlowLayout(spacing: 6) {
-                PropertyMenu(symbol: lanes.first { $0.id == draft.laneID }?.status.symbol ?? "circle",
-                             title: lanes.first { $0.id == draft.laneID }?.name ?? "Status") {
+                let lane = lanes.first { $0.id == draft.laneID }
+                PropertyMenu(title: lane?.name ?? "Status") {
                     Picker("Status", selection: $draft.laneID) {
                         ForEach(lanes, id: \.id) { Label($0.name, systemImage: $0.status.symbol).tag($0.id) }
                     }
                     .pickerStyle(.inline)
+                } icon: {
+                    StatusIcon(status: lane?.status ?? .todo)
                 }
-                PropertyMenu(symbol: draft.kind.symbol, title: draft.kind.title) {
+                PropertyMenu(title: draft.kind.title) {
                     Picker("Type", selection: $draft.kind) {
                         ForEach(TaskKind.all, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
                     .pickerStyle(.inline)
+                } icon: {
+                    KindIcon(kind: draft.kind, size: 15)
                 }
-                PropertyMenu(symbol: "cellularbars", title: draft.priority == .noPriority ? "Priority" : draft.priority.title) {
+                PropertyMenu(title: draft.priority == .noPriority ? "Priority" : draft.priority.title) {
                     Picker("Priority", selection: $draft.priority) {
                         ForEach(Priority.all, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
+                } icon: {
+                    PriorityIcon(priority: draft.priority)
                 }
-                PropertyMenu(symbol: "tag", title: labelSummary) {
+                PropertyMenu(title: labelSummary) {
                     if labels.isEmpty {
                         Text("No labels in this project")
                     }
@@ -95,16 +101,25 @@ struct NewTaskSheet: View {
                             set: { if $0 { draft.labelIDs.insert(label.id) } else { draft.labelIDs.remove(label.id) } }
                         ))
                     }
+                } icon: {
+                    let chosen = labels.filter { draft.labelIDs.contains($0.id) }
+                    if chosen.isEmpty {
+                        Image(systemName: "tag").foregroundStyle(.secondary)
+                    } else {
+                        LabelDots(labels: chosen)
+                    }
                 }
                 DueDateButton(day: $draft.dueDate, time: $draft.dueTime, placeholder: "Due date", showsIcon: true,
                               arrowEdge: .top)
                 if !modules.isEmpty {
-                    PropertyMenu(symbol: "shippingbox", title: modules.first { $0.id == draft.moduleID }?.name ?? "Module") {
+                    PropertyMenu(title: modules.first { $0.id == draft.moduleID }?.name ?? "Module") {
                         Picker("Module", selection: $draft.moduleID) {
                             Text("No module").tag(String?.none)
                             ForEach(modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                         }
                         .pickerStyle(.inline)
+                    } icon: {
+                        Image(systemName: "shippingbox").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -160,16 +175,17 @@ struct NewTaskSheet: View {
 }
 
 /// A glass chip that opens a menu of one property's values.
-private struct PropertyMenu<Content: View>: View {
-    let symbol: String
+private struct PropertyMenu<Content: View, Icon: View>: View {
     let title: String
     @ViewBuilder let content: Content
+    /// The value's colored icon, as cards show it.
+    @ViewBuilder let icon: Icon
 
     var body: some View {
         Menu {
             content
         } label: {
-            Label(title, systemImage: symbol)
+            ValueLabel(title: title) { icon }
         }
         .glassMenu()
         .controlSize(.small)

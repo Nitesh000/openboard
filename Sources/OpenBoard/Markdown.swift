@@ -11,6 +11,9 @@ import SwiftUI
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     var placeholder = ""
+    /// The least the editor is tall. The text view fills it, so short text and the placeholder start at
+    /// the top, and a click anywhere in it puts the caret in the notes.
+    var minHeight: CGFloat = 0
     /// Called when the editor gains (true) or loses (false) the keyboard.
     var onFocusChange: (Bool) -> Void = { _ in }
     /// Read where the editor is made, so the view showing it updates it when the zoom changes.
@@ -65,8 +68,10 @@ struct MarkdownEditor: NSViewRepresentable {
         else { return nil }
         container.size = NSSize(width: width - view.textContainerInset.width * 2, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
-        let height = layout.usedRect(for: container).height + view.textContainerInset.height * 2 + 6
-        return CGSize(width: width, height: ceil(height))
+        let height = max(ceil(layout.usedRect(for: container).height + view.textContainerInset.height * 2 + 6), minHeight)
+        // Fill the scroll view: a text view shorter than it sits at its bottom, not its top.
+        if view.minSize.height != height { view.minSize = NSSize(width: 0, height: height) }
+        return CGSize(width: width, height: height)
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {

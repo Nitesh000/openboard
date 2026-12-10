@@ -194,6 +194,10 @@ final class AppModel {
     var taskPendingDeletion: TaskItem? {
         didSet { if taskPendingDeletion != nil { opened(.taskDeletion) } }
     }
+    /// A work item whose History waits for "Clear History" to be confirmed.
+    var taskPendingHistoryClear: TaskItem? {
+        didSet { if taskPendingHistoryClear != nil { opened(.historyClear) } }
+    }
     var moduleBeingEdited: Module? {
         didSet { if moduleBeingEdited != nil { opened(.moduleEditor) } }
     }
@@ -260,7 +264,19 @@ final class AppModel {
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
-        (try? store.taskHistory(taskId: task.id)) ?? []
+        _ = historyRevision
+        return (try? store.taskHistory(taskId: task.id)) ?? []
+    }
+
+    /// History is read from the store as views draw; this changes when entries are deleted, so the
+    /// views showing them draw again.
+    private(set) var historyRevision = 0
+
+    /// After History entries were deleted: redraw History, and reload work items, since a work item's
+    /// `updatedAt` is its newest entry.
+    func historyChanged() {
+        historyRevision &+= 1
+        reloadTasks()
     }
 
     var selectedTask: TaskItem? {
@@ -535,7 +551,7 @@ final class AppModel {
 
     enum Presentation {
         case search, newTask, themeEditor, iconEditor, manageProjects, archive, projectSettings, dateRange
-        case projectDeletion, laneRename, laneDeletion, taskDeletion, moduleEditor, newModule, projectList
+        case projectDeletion, laneRename, laneDeletion, taskDeletion, historyClear, moduleEditor, newModule, projectList
     }
 
     @ObservationIgnored private var isClosingPresentations = false
@@ -557,6 +573,7 @@ final class AppModel {
         if kept != .laneRename { laneBeingRenamed = nil }
         if kept != .laneDeletion { lanePendingDeletion = nil }
         if kept != .taskDeletion { taskPendingDeletion = nil }
+        if kept != .historyClear { taskPendingHistoryClear = nil }
         if kept != .moduleEditor { moduleBeingEdited = nil }
         if kept != .newModule { isCreatingModule = false }
         if kept != .projectList { isShowingProjectList = false }

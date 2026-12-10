@@ -184,6 +184,18 @@ extension AppModel {
         }
     }
 
+    /// Takes one entry out of a work item's History, such as a change made by mistake. No undo.
+    func deleteHistoryEntry(_ change: TaskChange) {
+        attempt { try store.deleteTaskChange(taskId: change.taskId, seq: change.seq) }
+        historyChanged()
+    }
+
+    /// Empties a work item's History but for where it was created. No undo, so it asks first.
+    func clearHistory(of task: TaskItem) {
+        attempt { try store.clearTaskHistory(taskId: task.id) }
+        historyChanged()
+    }
+
     /// Hides the task from the board; it waits in the project's archive until restored.
     func archiveTask(_ task: TaskItem) {
         if selectedTaskID == task.id { selectedTaskID = nil }

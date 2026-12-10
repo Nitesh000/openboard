@@ -381,6 +381,15 @@ private struct TaskAndErrorPrompts: ViewModifier {
             } message: { _ in
                 Text("You can’t undo this. Turn off this question in Settings > General.")
             }
+            .confirmationDialog(
+                "Clear the history of “\(model.taskPendingHistoryClear?.title ?? "")”?",
+                isPresented: isPresent(model, \.taskPendingHistoryClear),
+                presenting: model.taskPendingHistoryClear
+            ) { task in
+                Button("Clear History", role: .destructive) { model.clearHistory(of: task) }
+            } message: { _ in
+                Text("Every change listed in History goes, except when the work item was created. You can’t undo this.")
+            }
             .alert("Something Went Wrong", isPresented: isPresent(model, \.errorMessage), presenting: model.errorMessage) { _ in
                 Button("OK") {}
             } message: { message in
