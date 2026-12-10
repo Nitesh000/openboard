@@ -135,8 +135,8 @@ final class AppModel {
     static let noModule = "openboard.no-module"
 
     var isSidebarVisible = true
-    /// A day in the month or week the calendar layout shows.
-    var calendarAnchor = Date.now
+    /// A day in the weeks the timeline layout shows.
+    var timelineAnchor = Date.now
 
     // Things that open over the window: the search bar, sheets, popovers, and prompts. Only one is
     // open at a time: opening one closes the rest (see `opened`), so ⌘K over the New work item sheet,

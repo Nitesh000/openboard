@@ -18,10 +18,10 @@ struct AppCommands: Commands {
         model?.spaceProject != nil
     }
 
-    /// The calendar layout is on screen.
-    private var showsCalendar: Bool {
+    /// The timeline layout is on screen.
+    private var showsTimeline: Bool {
         guard let model, model.selectedProject != nil, model.projectTab == .workItems else { return false }
-        return model.isShowingCalendar
+        return model.isShowingTimeline
     }
 
     var body: some Commands {
@@ -133,15 +133,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control])
                 .disabled(!hasProject)
             }
-            Button("Previous Month or Week") { model?.moveCalendar(by: -1) }
+            Button("Earlier on Timeline") { model?.moveTimeline(by: -1) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
-                .disabled(!showsCalendar)
-            Button("Next Month or Week") { model?.moveCalendar(by: 1) }
+                .disabled(!showsTimeline)
+            Button("Later on Timeline") { model?.moveTimeline(by: 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
-                .disabled(!showsCalendar)
-            Button("Go to Today") { model?.calendarAnchor = .now }
+                .disabled(!showsTimeline)
+            Button("Go to Today") { model?.timelineAnchor = .now }
                 .keyboardShortcut("t", modifiers: [.command, .control])
-                .disabled(!showsCalendar)
+                .disabled(!showsTimeline)
             Divider()
             // ⌘0 is Home, so Actual Size takes ⌥⌘0.
             Button("Actual Size") { WindowZoom.shared.reset() }

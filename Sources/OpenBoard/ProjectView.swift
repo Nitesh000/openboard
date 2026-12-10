@@ -101,7 +101,7 @@ struct WorkItemsView: View {
         switch layout {
         case .kanban: BoardView(model: model)
         case .list: ListLayoutView(model: model)
-        case .calendar: CalendarLayoutView(model: model)
+        case .timeline: TimelineLayoutView(model: model)
         }
     }
 }

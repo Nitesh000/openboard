@@ -32,7 +32,7 @@ pub struct Tool {
 }
 
 /// The tools MCP clients see. Deleting is left out on purpose: agents archive, which the user can undo
-/// in the app. The command has `delete` with `--yes`.
+/// in the app. The command has `delete` and `delete-label` with `--yes`.
 pub const TOOLS: &[Tool] = &[
     Tool {
         name: "list_projects",
@@ -151,9 +151,45 @@ pub const TOOLS: &[Tool] = &[
         description: "Bring an archived work item back to the board, in the lane it left.",
         schema: || json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }),
     },
+    Tool {
+        name: "create_label",
+        description: "Create a label in a project, to give work items with labels or add_labels. Names are unique in a project, any case. Without a color it takes the first one the project's labels don't use yet.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string", "description": "Project key, like WEB" },
+                    "name": { "type": "string" },
+                    "color": { "type": "string", "enum": LABEL_COLORS }
+                },
+                "required": ["project", "name"]
+            })
+        },
+    },
+    Tool {
+        name: "update_label",
+        description: "Rename or recolor a label. Work items keep it under its new name. Only the fields given change.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string", "description": "Project key, like WEB" },
+                    "label": { "type": "string", "description": "The label's current name" },
+                    "name": { "type": "string", "description": "Its new name" },
+                    "color": { "type": "string", "enum": LABEL_COLORS }
+                },
+                "required": ["project", "label"]
+            })
+        },
+    },
 ];
 
-/// Runs one tool. `delete_task` is here too, for the command; MCP clients don't see it.
+/// The label colors the app draws (`Palette` in the Swift app).
+const LABEL_COLORS: [&str; 10] =
+    ["indigo", "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "gray"];
+
+/// Runs one tool. `delete_task` and `delete_label` are here too, for the command; MCP clients don't see
+/// them.
 pub fn call(store: &Arc<ProjectStore>, tool: &str, args: &Value) -> Result<Value, CoreError> {
     let args = Args(args.as_object().cloned().unwrap_or_default());
     match tool {
@@ -166,6 +202,9 @@ pub fn call(store: &Arc<ProjectStore>, tool: &str, args: &Value) -> Result<Value
         "archive_task" => archive_task(store, &args),
         "restore_task" => restore_task(store, &args),
         "delete_task" => delete_task(store, &args),
+        "create_label" => create_label(store, &args),
+        "update_label" => update_label(store, &args),
+        "delete_label" => delete_label(store, &args),
         other => Err(CoreError::invalid(format!("Unknown tool '{other}'."))),
     }
 }
@@ -230,8 +269,10 @@ impl Context {
             "type": task.kind.as_str(),
             "priority": task.priority.as_str(),
             "due": task.due_date.as_ref().map(|_| task.due_text()),
-            "labels": task.label_ids.iter()
-                .filter_map(|id| self.labels.iter().find(|label| &label.id == id).map(|label| label.name.clone()))
+            // In the project's label order: the store keeps no order for a task's labels.
+            "labels": self.labels.iter()
+                .filter(|label| task.label_ids.contains(&label.id))
+                .map(|label| label.name.clone())
                 .collect::<Vec<_>>(),
             "module": task.module_id.as_ref()
                 .and_then(|id| self.modules.iter().find(|module| &module.id == id).map(|module| module.name.clone())),
@@ -280,24 +321,38 @@ impl Context {
         Ok(self.lanes.iter().filter(|other| other.status == lane.status).map(|other| other.id.clone()).collect())
     }
 
-    fn label_ids(&self, names: &[String]) -> Result<Vec<String>, CoreError> {
-        names
+    /// A label by name, any case.
+    fn label(&self, name: &str) -> Result<&TaskLabel, CoreError> {
+        self.labels.iter().find(|label| label.name.eq_ignore_ascii_case(name.trim())).ok_or_else(|| {
+            let known: Vec<&str> = self.labels.iter().map(|label| label.name.as_str()).collect();
+            CoreError::invalid(format!(
+                "No label '{name}' in {}. Labels: {}.",
+                self.project.key,
+                if known.is_empty() { "none yet".to_string() } else { known.join(", ") }
+            ))
+        })
+    }
+
+    /// Refuses a name another label of the project has, any case.
+    fn refuse_taken(&self, name: &str, except: Option<&str>) -> Result<(), CoreError> {
+        match self
+            .labels
             .iter()
-            .map(|name| {
-                self.labels
-                    .iter()
-                    .find(|label| label.name.eq_ignore_ascii_case(name.trim()))
-                    .map(|label| label.id.clone())
-                    .ok_or_else(|| {
-                        let known: Vec<&str> = self.labels.iter().map(|label| label.name.as_str()).collect();
-                        CoreError::invalid(format!(
-                            "No label '{name}' in {}. Labels: {}.",
-                            self.project.key,
-                            if known.is_empty() { "none yet".to_string() } else { known.join(", ") }
-                        ))
-                    })
-            })
-            .collect()
+            .find(|label| label.name.eq_ignore_ascii_case(name) && Some(label.id.as_str()) != except)
+        {
+            Some(label) => {
+                Err(CoreError::invalid(format!("{} already has a label '{}'.", self.project.key, label.name)))
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn label_json(&self, label: &TaskLabel) -> Value {
+        json!({ "project": self.project.key, "name": label.name, "color": label.color })
+    }
+
+    fn label_ids(&self, names: &[String]) -> Result<Vec<String>, CoreError> {
+        names.iter().map(|name| self.label(name).map(|label| label.id.clone())).collect()
     }
 
     fn module_id(&self, name: &str) -> Result<Option<String>, CoreError> {
@@ -658,6 +713,56 @@ fn delete_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     Ok(json!({ "deleted": id }))
 }
 
+fn parse_color(text: &str) -> Result<String, CoreError> {
+    let color = text.trim().to_lowercase().replace("grey", "gray");
+    if LABEL_COLORS.contains(&color.as_str()) {
+        Ok(color)
+    } else {
+        Err(CoreError::invalid(format!("Color '{}' is not one of {}.", text.trim(), LABEL_COLORS.join(", "))))
+    }
+}
+
+fn create_label(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
+    let context = Context::load(store, project_by_key(store, &args.required("project")?)?)?;
+    let name = args.required("name")?.trim().to_string();
+    context.refuse_taken(&name, None)?;
+    let color = match args.text("color").filter(|color| !color.trim().is_empty()) {
+        Some(color) => parse_color(&color)?,
+        None => LABEL_COLORS
+            .iter()
+            .find(|token| !context.labels.iter().any(|label| label.color == **token))
+            .unwrap_or(&"blue")
+            .to_string(),
+    };
+    let label = store.create_label(context.project.id.clone(), name, color)?;
+    Ok(context.label_json(&label))
+}
+
+fn update_label(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
+    let context = Context::load(store, project_by_key(store, &args.required("project")?)?)?;
+    let label = context.label(&args.required("label")?)?.clone();
+    let name = args.text("name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+    if let Some(name) = &name {
+        context.refuse_taken(name, Some(&label.id))?;
+    }
+    let color =
+        args.text("color").filter(|color| !color.trim().is_empty()).map(|color| parse_color(&color)).transpose()?;
+    let updated = store.update_label(TaskLabel {
+        name: name.unwrap_or_else(|| label.name.clone()),
+        color: color.unwrap_or_else(|| label.color.clone()),
+        ..label
+    })?;
+    Ok(context.label_json(&updated))
+}
+
+/// Deletes a label and takes it off every work item. For the command only, behind `--yes`.
+fn delete_label(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
+    let context = Context::load(store, project_by_key(store, &args.required("project")?)?)?;
+    let label = context.label(&args.required("label")?)?.clone();
+    store.delete_label(label.id)?;
+    Ok(json!({ "project": context.project.key, "deleted_label": label.name }))
+}
+
 // MARK: MCP
 
 /// Answers one MCP (JSON-RPC 2.0) message. Notifications get no answer.
@@ -843,6 +948,31 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             }
             options.insert("id".into(), json!(positional[0]));
             "delete_task"
+        }
+        "label" => {
+            need(2, "label <PROJECT> <NAME> [--color …]")?;
+            options.insert("project".into(), json!(positional[0]));
+            options.insert("name".into(), json!(positional[1..].join(" ")));
+            "create_label"
+        }
+        "edit-label" => {
+            need(2, "edit-label <PROJECT> <LABEL> [--name …] [--color …]")?;
+            options.insert("project".into(), json!(positional[0]));
+            options.insert("label".into(), json!(positional[1..].join(" ")));
+            "update_label"
+        }
+        "delete-label" => {
+            need(2, "delete-label <PROJECT> <LABEL> --yes")?;
+            let label = positional[1..].join(" ");
+            if options.remove("yes").is_none() {
+                return Ok(Command::Refused(format!(
+                    "Deleting the label '{label}' takes it off every work item in {} and can't be undone. Run `openboard delete-label {} \"{label}\" --yes` to confirm.",
+                    positional[0], positional[0]
+                )));
+            }
+            options.insert("project".into(), json!(positional[0]));
+            options.insert("label".into(), json!(label));
+            "delete_label"
         }
         other => return Err(CoreError::invalid(format!("Unknown command '{other}'. Run `openboard help`."))),
     };
@@ -1138,9 +1268,70 @@ mod tests {
             parse_command(&argv("delete|WEB-1|--yes")).unwrap(),
             Command::Tool("delete_task", json!({ "id": "WEB-1" }))
         );
+        assert_eq!(
+            parse_command(&argv("label|WEB|Needs review|--color|teal")).unwrap(),
+            Command::Tool("create_label", json!({ "project": "WEB", "name": "Needs review", "color": "teal" }))
+        );
+        assert_eq!(
+            parse_command(&argv("edit-label|WEB|Needs review|--name|Review")).unwrap(),
+            Command::Tool("update_label", json!({ "project": "WEB", "label": "Needs review", "name": "Review" }))
+        );
+        assert!(matches!(parse_command(&argv("delete-label|WEB|Bug")).unwrap(), Command::Refused(_)));
+        assert_eq!(
+            parse_command(&argv("delete-label|WEB|Bug|--yes")).unwrap(),
+            Command::Tool("delete_label", json!({ "project": "WEB", "label": "Bug" }))
+        );
+        assert!(parse_command(&argv("label|WEB")).is_err());
         assert!(parse_command(&argv("add|WEB")).is_err());
         assert!(parse_command(&argv("edit|WEB-1|--title")).is_err());
         assert!(parse_command(&argv("frobnicate")).is_err());
+    }
+
+    #[test]
+    fn agents_create_rename_recolor_and_delete_labels() {
+        let store = store();
+        // Without a color, the first one the project's labels (red, pink) don't use.
+        let docs = run(&store, "create_label", json!({ "project": "WEB", "name": "Docs" })).unwrap();
+        assert_eq!(docs, json!({ "project": "WEB", "name": "Docs", "color": "indigo" }));
+        let urgent =
+            run(&store, "create_label", json!({ "project": "web", "name": " Urgent ", "color": "Orange" })).unwrap();
+        assert_eq!(urgent["name"], "Urgent");
+        assert_eq!(urgent["color"], "orange");
+
+        // Names are unique in a project, any case; colors come from the app's palette.
+        let taken = run(&store, "create_label", json!({ "project": "WEB", "name": "bug" })).unwrap_err();
+        assert!(taken.to_string().contains("already has a label 'Bug'"), "{taken}");
+        let color =
+            run(&store, "create_label", json!({ "project": "WEB", "name": "Ops", "color": "neon" })).unwrap_err();
+        assert!(color.to_string().contains("indigo, blue"), "{color}");
+        assert!(run(&store, "create_label", json!({ "project": "WEB", "name": "  " })).is_err());
+
+        // A new label can be given right away; a rename shows on the work item.
+        run(&store, "create_task", json!({ "project": "WEB", "title": "Write the guide", "labels": ["docs", "Bug"] }))
+            .unwrap();
+        let renamed =
+            run(&store, "update_label", json!({ "project": "WEB", "label": "docs", "name": "Documentation" })).unwrap();
+        assert_eq!(renamed, json!({ "project": "WEB", "name": "Documentation", "color": "indigo" }));
+        assert_eq!(
+            run(&store, "get_task", json!({ "id": "WEB-1" })).unwrap()["labels"],
+            json!(["Bug", "Documentation"])
+        );
+        let recolored =
+            run(&store, "update_label", json!({ "project": "WEB", "label": "Bug", "color": "grey" })).unwrap();
+        assert_eq!(recolored, json!({ "project": "WEB", "name": "Bug", "color": "gray" }));
+        // Changing only the case of its own name is fine; taking another's is not.
+        assert!(run(&store, "update_label", json!({ "project": "WEB", "label": "Bug", "name": "BUG" })).is_ok());
+        assert!(run(&store, "update_label", json!({ "project": "WEB", "label": "BUG", "name": "design" })).is_err());
+        let missing =
+            run(&store, "update_label", json!({ "project": "WEB", "label": "Nope", "name": "X" })).unwrap_err();
+        assert!(missing.to_string().contains("Labels: BUG, Design, Documentation, Urgent"), "{missing}");
+
+        // Deleting takes it off the work item.
+        let deleted = run(&store, "delete_label", json!({ "project": "WEB", "label": "documentation" })).unwrap();
+        assert_eq!(deleted, json!({ "project": "WEB", "deleted_label": "Documentation" }));
+        assert_eq!(run(&store, "get_task", json!({ "id": "WEB-1" })).unwrap()["labels"], json!(["BUG"]));
+        let labels = run(&store, "list_projects", json!({})).unwrap()[0]["labels"].clone();
+        assert_eq!(labels, json!(["BUG", "Design", "Urgent"]));
     }
 
     #[test]
@@ -1164,7 +1355,9 @@ mod tests {
                 "create_task",
                 "update_task",
                 "archive_task",
-                "restore_task"
+                "restore_task",
+                "create_label",
+                "update_label"
             ]
         );
 
