@@ -39,9 +39,11 @@ dotnet test windows/tests/OpenBoard.Core.Tests -c Release
 Notes:
 
 - `tools/snap.sh` launches `~/Applications/OpenBoard.app`, so run `./build.sh` first or it checks the old build. It
-  can't capture Liquid Glass; check glass on screen.
+  can't capture Liquid Glass; check glass on screen. Besides the shots it runs checks that pass or fail
+  (`Testing/SnapshotChecks.swift`, `check(_:_:)`): a failed one logs `FAILED` at the end and the run exits 1.
 - `Tests/OpenBoardTests/` holds a few XCTest tests for the Swift app (board drop layout, board move writer). CI does
   not run them, and they import the `OpenBoardCore` bindings that only `./build.sh` generates.
-- CI on Linux runs only the core and Linux checks; the macOS app is built by `release.yml`, so a Swift warning or
-  error shows up only in a local `./build.sh`.
+- CI runs the core and Linux checks on Linux, and a `macos` job that runs `./build.sh` and `tools/snap.sh`, so a
+  failed app check fails the pull request. `release.yml` runs the same checks before it builds the DMG, so every
+  version is checked. Give a fix a check there that fails without it.
 - Pull request titles become release-note lines (`CONTRIBUTING.md`): "Add due-date reminders", not "fix stuff".

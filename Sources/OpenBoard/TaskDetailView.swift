@@ -125,7 +125,7 @@ struct TaskDetailView: View {
                                 }
                             } current: {
                                 if let lane = lanes.first(where: { $0.id == task.laneId }) {
-                                    Label(lane.name, systemImage: lane.status.symbol)
+                                    ValueLabel(title: lane.name) { StatusIcon(status: lane.status) }
                                 }
                             }
                         }
@@ -135,14 +135,14 @@ struct TaskDetailView: View {
                                     Label(kind.title, systemImage: kind.symbol).tag(kind)
                                 }
                             } current: {
-                                Label(draft.kind.title, systemImage: draft.kind.symbol)
+                                ValueLabel(title: draft.kind.title) { KindIcon(kind: draft.kind, size: 15) }
                             }
                         }
                         PropertyRow("Priority", symbol: "cellularbars") {
                             GlassPicker("Priority", selection: $draft.priority) {
                                 ForEach(Priority.all, id: \.self) { Text($0.title).tag($0) }
                             } current: {
-                                Text(draft.priority.title)
+                                ValueLabel(title: draft.priority.title) { PriorityIcon(priority: draft.priority) }
                             }
                         }
                         PropertyRow("Labels", symbol: "tag", wraps: true) { labelEditor }
@@ -155,7 +155,13 @@ struct TaskDetailView: View {
                                 Text("None").tag(String?.none)
                                 ForEach(modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                             } current: {
-                                Text(modules.first { $0.id == draft.moduleId }?.name ?? "None")
+                                if let module = modules.first(where: { $0.id == draft.moduleId }) {
+                                    ValueLabel(title: module.name) {
+                                        Image(systemName: "shippingbox").foregroundStyle(.secondary)
+                                    }
+                                } else {
+                                    Text("None").foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -171,10 +177,9 @@ struct TaskDetailView: View {
                         }
                         .frame(minHeight: 24)
                         // Live Preview: the line being edited shows its Markdown, the rest shows formatted.
-                        MarkdownEditor(text: $draft.notes, placeholder: "Add notes…") { isFocused in
+                        MarkdownEditor(text: $draft.notes, placeholder: "Add notes…", minHeight: 150) { isFocused in
                             if !isFocused { saveText() }
                         }
-                        .frame(minHeight: 150)
                     }
                     .padding(12)
                 }
@@ -198,7 +203,6 @@ struct TaskDetailView: View {
             .padding(.bottom, 12)
             .id(Self.top)
         }
-        .scrollIndicators(.never)
         // Menus, switches, and dates save at once (with any typing so far); typing saves after a pause.
         .onChange(of: draft) {
             var others = draft
@@ -332,20 +336,35 @@ struct TaskHistoryView: View {
                     .padding(.top, 40)
             } else {
                 LazyVStack(spacing: 8) {
-                    ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
-                        GlassGroup { ChangeRow(change: change) }
+                    ForEach(changes, id: \.seq) { change in
+                        GlassGroup {
+                            ChangeRow(change: change) { model.deleteHistoryEntry(change) }
+                        }
+                        .contextMenu {
+                            Button("Delete from History", systemImage: "trash", role: .destructive) {
+                                model.deleteHistoryEntry(change)
+                            }
+                        }
+                    }
+                    if changes.contains(where: { $0.field != "created" }) {
+                        Button("Clear History…", systemImage: "trash") { model.taskPendingHistoryClear = task }
+                            .glassButton()
+                            .controlSize(.small)
+                            .padding(.top, 4)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
             }
         }
-        .scrollIndicators(.never)
     }
 }
 
 private struct ChangeRow: View {
     let change: TaskChange
+    /// Takes this entry out of History. Its button shows while the pointer is over the row.
+    let onDelete: () -> Void
+    @ViewState private var isHovered = false
 
     private var symbol: String {
         switch change.field {
@@ -380,6 +399,13 @@ private struct ChangeRow: View {
                 Text(TaskDetailView.timestamp(change.at))
                     .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
+                if isHovered {
+                    Button("Delete from History", systemImage: "trash", action: onDelete)
+                        .labelStyle(.iconOnly)
+                        .glassButton(circle: true)
+                        .controlSize(.mini)
+                        .help("Delete from History")
+                }
             }
             if change.field == "created" {
                 Text("In \(change.newValue)")
@@ -402,6 +428,8 @@ private struct ChangeRow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
     }
 
     private func value(_ text: String, isOld: Bool) -> some View {

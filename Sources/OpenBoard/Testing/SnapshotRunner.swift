@@ -29,6 +29,10 @@ enum SnapshotRunner {
 
         try? await Task.sleep(for: .milliseconds(300))
         logLights(window, "at launch")
+        if ProcessInfo.processInfo.environment["APP_DRAG_PINGPONG_TEST"] == "1" {
+            await checkDragPingPong(model: model, window: window)
+            exit(failures.isEmpty ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["APP_DRAG_RELEASE_TEST"] == "1" {
             await checkNativeDragRelease(model: model, window: window, output: output)
             return
@@ -103,6 +107,10 @@ enum SnapshotRunner {
         await captureLivePreview(model: model, window: window, output: output)
         await checkDatesSortingAndLists(model: model, window: window, output: output)
         await checkOpenInSheet(model: model, window: window, output: output)
+        await checkScrollBars(model: model, window: window)
+        await checkNotesStartAtTop(model: model, window: window, output: output)
+        await checkHistoryDeletion(model: model, window: window, output: output)
+        await checkDragPingPong(model: model, window: window)
 
         if let project = model.projects.first {
             model.destination = .project(project.id)
@@ -139,8 +147,9 @@ enum SnapshotRunner {
         } else {
             log("SNAPSHOT no settings window")
         }
-        log("SNAPSHOT done \(output.path)")
-        exit(0)
+        log("SNAPSHOT done \(output.path), \(failures.count) failed check(s)")
+        for failure in failures { log("FAILED \(failure)") }
+        exit(failures.isEmpty ? 0 : 1)
     }
 
     /// ⌘P opens the list of all projects; typing filters it and Return slides to the match. Logs
@@ -972,7 +981,8 @@ enum SnapshotRunner {
         let landed = drag.geometry.cards[task.id]?.origin
         let gap = landing.flatMap { landing in landed.map { hypot($0.x - landing.x, $0.y - landing.y) } }
         let lane = model.tasks.first { $0.id == task.id }.flatMap { moved in model.lanes.first { $0.id == moved.laneId } }
-        log("DROP \(name): glide ended at \(landing.map { "\($0)" } ?? "-"), card at \(landed.map { "\($0)" } ?? "-"), "
+        check((gap ?? .infinity) < 1 && model.dragging == nil && drag.pointer.task == nil,
+              "DROP \(name): glide ended at \(landing.map { "\($0)" } ?? "-"), card at \(landed.map { "\($0)" } ?? "-"), "
             + "gap \(gap.map { String(format: "%.2f", $0) } ?? "-") pt, lane \(lane?.name ?? "-"), still dragging: \(model.dragging != nil)")
     }
 
@@ -1129,7 +1139,7 @@ enum SnapshotRunner {
         model.tasks.first { $0.status == .doing } ?? model.tasks.first
     }
 
-    private static func capture(_ window: NSWindow, to url: URL) {
+    static func capture(_ window: NSWindow, to url: URL) {
         guard let view = window.contentView?.superview ?? window.contentView,
               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
         else { return }
@@ -1158,7 +1168,7 @@ enum SnapshotRunner {
         log("WINDOW \(step): close button center x \(Int(frame.midX)) y \(Int(height - frame.midY)) from the top left, hidden \(close.isHidden), toolbar \(window.toolbar != nil) style \(window.toolbarStyle.rawValue) restorable \(window.isRestorable)")
     }
 
-    private static func log(_ line: String) {
+    static func log(_ line: String) {
         FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 }

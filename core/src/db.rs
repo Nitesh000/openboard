@@ -319,11 +319,25 @@ pub(crate) fn delete_change(conn: &Connection, seq: i64) -> Result<(), CoreError
     Ok(())
 }
 
+/// Deletes one of a task's changes; false when the task has no change with that number.
+pub(crate) fn delete_task_change(conn: &Connection, task_id: &str, seq: i64) -> Result<bool, CoreError> {
+    let deleted = conn
+        .prepare_cached("DELETE FROM task_change WHERE task_id = ?1 AND seq = ?2")?
+        .execute(params![task_id, seq])?;
+    Ok(deleted > 0)
+}
+
+/// Deletes a task's changes but its `created` entry.
+pub(crate) fn clear_task_changes(conn: &Connection, task_id: &str) -> Result<(), CoreError> {
+    conn.prepare_cached("DELETE FROM task_change WHERE task_id = ?1 AND field <> 'created'")?.execute([task_id])?;
+    Ok(())
+}
+
 /// A task's changes, newest first; `None` gives every task's, oldest first, for export.
 pub(crate) fn task_changes(conn: &Connection, task_id: Option<&str>) -> Result<Vec<TaskChange>, CoreError> {
     let order = if task_id.is_some() { "DESC" } else { "ASC" };
     let sql = format!(
-        "SELECT task_id, at, field, old_value, new_value FROM task_change
+        "SELECT task_id, at, field, old_value, new_value, seq FROM task_change
          WHERE ?1 IS NULL OR task_id = ?1 ORDER BY at {order}, seq {order}"
     );
     let changes = conn
@@ -335,6 +349,7 @@ pub(crate) fn task_changes(conn: &Connection, task_id: Option<&str>) -> Result<V
                 field: row.get(2)?,
                 old_value: row.get(3)?,
                 new_value: row.get(4)?,
+                seq: row.get(5)?,
             })
         })?
         .collect::<Result<_, _>>()?;

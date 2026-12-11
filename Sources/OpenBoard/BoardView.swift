@@ -134,7 +134,6 @@ private struct LaneColumn: View {
                     .padding(.bottom, 4)
                     .frame(minHeight: viewportHeight, alignment: .top)
             }
-            .scrollIndicators(.never)
             .scrollPosition($scrollPosition)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
                 scrollMetrics.geometry = geometry
@@ -250,15 +249,7 @@ private struct LaneColumn: View {
     }
 
     private func placeholder(slot: Int) -> some View {
-        DropPlaceholder(height: model.dragging?.height)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: {
-                drag.measuredPlaceholder($0, laneID: lane.id, slot: slot, model: model)
-            }
-            .onDisappear {
-                if drag.geometry.placeholders[lane.id]?.slot == slot {
-                    drag.geometry.placeholders[lane.id] = nil
-                }
-            }
+        LandingPlaceholder(model: model, drag: drag, laneID: lane.id, slot: slot)
             .matchedGeometryEffect(id: "placeholder", in: placeholderSpace)
             .id(slot)
     }
@@ -271,7 +262,7 @@ private struct BoardCard: View {
     let task: TaskItem
     let drag: BoardDrag
     let isCollapsed: Bool
-    @ViewState private var measurementID = UUID()
+    @ViewState private var measured = ReportedFrame()
 
     private var isDragged: Bool {
         model.dragging?.taskID == task.id
@@ -291,10 +282,16 @@ private struct BoardCard: View {
             }
         )
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: {
-            drag.geometry.measureCard(task.id, owner: measurementID, frame: $0)
+            measured.frame = $0
+            drag.geometry.measureCard(task.id, owner: measured.id, frame: $0)
             drag.scrolled(model: model)
         }
-        .onDisappear { drag.geometry.removeCard(task.id, owner: measurementID) }
+        // A lane keeps the cards it built. One that comes back where it was reports no frame, as
+        // nothing changed, so put back what it last reported: without it the card can't be dragged.
+        .onAppear {
+            if let frame = measured.frame { drag.geometry.measureCard(task.id, owner: measured.id, frame: frame) }
+        }
+        .onDisappear { drag.geometry.removeCard(task.id, owner: measured.id) }
         .opacity(isDragged ? 0 : 1)
         .overlay {
             if isDragged && !isCollapsed && model.dragging?.isLanding == false {
@@ -310,6 +307,38 @@ private struct BoardCard: View {
             if model.settlingTaskID == task.id { transaction.animation = nil }
         }
         .transition(.identity)
+    }
+}
+
+/// The last frame a view reported. SwiftUI reports a frame only when it changes, so a view that
+/// disappears and comes back in the same place reports nothing; this lets it put its frame back.
+final class ReportedFrame {
+    let id = UUID()
+    var frame: CGRect?
+}
+
+/// Where the dragged card will land, reporting its frame to the drag so the card glides there.
+private struct LandingPlaceholder: View {
+    let model: AppModel
+    let drag: BoardDrag
+    let laneID: String
+    let slot: Int
+    @ViewState private var measured = ReportedFrame()
+
+    var body: some View {
+        DropPlaceholder(height: model.dragging?.height)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: {
+                measured.frame = $0
+                drag.measuredPlaceholder($0, laneID: laneID, slot: slot, model: model)
+            }
+            .onAppear {
+                if let frame = measured.frame { drag.measuredPlaceholder(frame, laneID: laneID, slot: slot, model: model) }
+            }
+            .onDisappear {
+                if drag.geometry.placeholders[laneID]?.slot == slot, drag.geometry.placeholders[laneID]?.frame == measured.frame {
+                    drag.geometry.placeholders[laneID] = nil
+                }
+            }
     }
 }
 

@@ -110,6 +110,8 @@ public sealed record TaskItem
 
 public sealed record TaskChange
 {
+    /// The entry's number, to delete it by (DeleteTaskChange).
+    public long Seq { get; set; }
     public string TaskId { get; set; } = "";
     public long At { get; set; }
     public string Field { get; set; } = "";

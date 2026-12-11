@@ -184,6 +184,11 @@ struct AppCommands: Commands {
                 if let model, let selectedTask { model.requestDelete(selectedTask) }
             }
             .disabled(selectedTask == nil)
+            Button("Clear History…") {
+                if let model, let selectedTask { model.taskPendingHistoryClear = selectedTask }
+            }
+            .keyboardShortcut("h", modifiers: [.command, .control])
+            .disabled(selectedTask == nil)
         }
     }
 

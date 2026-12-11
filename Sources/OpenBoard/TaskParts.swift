@@ -12,6 +12,39 @@ enum Board {
     static let motion = Animation.spring(duration: 0.28, bounce: 0.12)
 }
 
+/// A property's value with its colored icon, the way cards show it: status, type, and priority in
+/// their colors, labels as their color dots, a module with its box. The task panel's menus and the
+/// work item sheet's chips show their values with it.
+struct ValueLabel<Icon: View>: View {
+    let title: String
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(spacing: 5) {
+            // Drawn on its own: a menu's label draws a plain symbol or shape in the text color,
+            // whatever color it was given.
+            icon().drawingGroup()
+            Text(title)
+        }
+    }
+}
+
+/// The colors of a work item's labels, as a row of overlapping dots.
+struct LabelDots: View {
+    let labels: [TaskLabel]
+
+    var body: some View {
+        HStack(spacing: -3) {
+            ForEach(labels.prefix(4), id: \.id) { label in
+                Circle()
+                    .fill(Palette.color(label.color))
+                    .frame(width: 8, height: 8)
+                    .overlay(Circle().strokeBorder(.background.opacity(0.8), lineWidth: 1))
+            }
+        }
+    }
+}
+
 struct StatusIcon: View {
     let status: TaskStatus
 

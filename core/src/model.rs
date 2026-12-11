@@ -238,6 +238,9 @@ pub struct TaskItem {
 /// things it names are renamed or deleted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct TaskChange {
+    /// The entry's number, to delete it by (`delete_task_change`). Export files leave it out.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub seq: i64,
     pub task_id: String,
     pub at: i64,
     /// `created`, `title`, `notes`, `status`, `type`, `priority`, `due date`, `module`, `labels`, `cycle`.
@@ -246,6 +249,10 @@ pub struct TaskChange {
     pub old_value: String,
     #[serde(default)]
     pub new_value: String,
+}
+
+fn is_zero(value: &i64) -> bool {
+    *value == 0
 }
 
 /// Everything a project starts with, from the New Project form in the sidebar.

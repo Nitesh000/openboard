@@ -92,13 +92,24 @@ final class BoardDrag: NSObject {
     private var pendingCompletion: BoardDropCompletion?
 
     /// A plain curve, not a spring: it ends exactly on time, so the real card takes over without a wait.
-    private static let landingMotion = Animation.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.17)
+    private static let landingDuration = 0.17
+    private static let landingMotion = Animation.timingCurve(0.2, 0.9, 0.25, 1, duration: landingDuration)
+    /// How long a release waits for its placeholder's first layout before landing without it.
+    private static let placeholderWait = 0.03
     private static let edgeZone: CGFloat = 64
     private static let maxScrollSpeed: CGFloat = 900
 
     var isActive: Bool {
         pointer.task != nil
     }
+
+    #if TEST_TOOLS
+    var testState: String {
+        "landing \(pointer.landing.map { "\($0)" } ?? "-"), pendingDrop \(pendingDrop?.id ?? "-"), "
+            + "completion \(pendingCompletion.map { "anim \($0.animationFinished) result \($0.result != nil)" } ?? "-"), "
+            + "placeholders \(geometry.placeholders.mapValues(\.slot))"
+    }
+    #endif
 
     /// Resolve the initial card once; subsequent events retain it even when its lazy row disappears.
     func update(location: CGPoint, start: CGPoint, model: AppModel) {
@@ -126,56 +137,74 @@ final class BoardDrag: NSObject {
         #endif
         guard pointer.task?.id == task.id, pointer.landing == nil, let dragging = model.dragging else { return }
         stopAutoScroll()
-        if let target = dragging.target, let lane = model.lanes.first(where: { $0.id == target.laneID }) {
-            model.dragging?.isLanding = true
-            guard let placeholder = geometry.placeholders[lane.id], placeholder.slot == target.slot else {
-                // A fast release can precede the placeholder's first layout. Continue from its
-                // geometry callback instead of inventing a landing point or cancelling the drop.
-                pendingDrop = task
-                return
-            }
-            pendingDrop = nil
-            let others = otherCards(in: lane, without: task.id, model: model)
-            let all = model.tasks(in: lane).filter { $0.id != task.id }
-            let index = target.slot < others.count
-                ? all.firstIndex { $0.id == others[target.slot].id } ?? all.count : all.count
-            let token = session
-            let revision = model.taskRevision
-            model.dragging?.isLanding = true
-            // Start visual feedback before scheduling storage. Keep the placeholder and lifted card
-            // until BOTH animation and persistence complete; no optimistic database state to undo.
-            let completion = BoardDropCompletion { [self] result in
-                switch result {
-                case .success: break
-                case .failure(let error):
-                    model.errorMessage = error.userMessage
-                }
-                guard session == token else { return }
-                pendingCompletion = nil
-                switch result {
-                case .success: finishLanding(task.id, model: model)
-                case .failure: returnHome(task.id, model: model)
-                }
-            }
-            pendingCompletion = completion
-            glide(to: placeholder.frame.origin) {
-                completion.animationFinished = true
-                completion.finishIfReady()
-            }
-            Task {
-                let result = await model.boardMoveWriter.move(task.id, to: lane.id, at: index)
-                // Reflow as soon as the commit succeeds, concurrently with the remaining glide.
-                // Only the visual handoff waits for both events; no second delayed lane animation.
-                if case .success(let saved) = result {
-                    model.settle(task.id)
-                    withAnimation(Board.motion) { model.acceptBoardMove(saved, ifUnchangedSince: revision) }
-                }
-                completion.result = result
-                completion.finishIfReady()
-            }
-        } else {
+        guard let target = dragging.target, let lane = model.lanes.first(where: { $0.id == target.laneID }) else {
             returnHome(task.id, model: model)
+            return
         }
+        model.dragging?.isLanding = true
+        if let placeholder = geometry.placeholders[lane.id], placeholder.slot == target.slot {
+            land(task, in: lane, at: target.slot, to: placeholder.frame.origin, model: model)
+            return
+        }
+        // A fast release can come before the placeholder's first layout. Land when it reports, but
+        // never wait on that alone: SwiftUI doesn't report a frame that didn't change, and a drop
+        // left waiting kept the card lifted and the board deaf to drags until the view went away.
+        pendingDrop = task
+        let token = session
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.placeholderWait) { [self] in
+            guard session == token, pendingDrop?.id == task.id else { return }
+            land(task, in: lane, at: target.slot, to: estimatedLanding(in: lane, slot: target.slot, without: task.id, model: model),
+                 model: model)
+        }
+    }
+
+    /// Glides the card to `point` and saves the move; the real card takes over once both are done.
+    private func land(_ task: TaskItem, in lane: Lane, at slot: Int, to point: CGPoint, model: AppModel) {
+        pendingDrop = nil
+        let others = otherCards(in: lane, without: task.id, model: model)
+        let all = model.tasks(in: lane).filter { $0.id != task.id }
+        let index = slot < others.count ? all.firstIndex { $0.id == others[slot].id } ?? all.count : all.count
+        let token = session
+        let revision = model.taskRevision
+        // Start visual feedback before scheduling storage. Keep the placeholder and lifted card
+        // until BOTH animation and persistence complete; no optimistic database state to undo.
+        let completion = BoardDropCompletion { [self] result in
+            if case .failure(let error) = result { model.errorMessage = error.userMessage }
+            guard session == token else { return }
+            pendingCompletion = nil
+            switch result {
+            case .success: finishLanding(task.id, model: model)
+            case .failure: returnHome(task.id, model: model)
+            }
+        }
+        pendingCompletion = completion
+        glide(to: point) {
+            completion.animationFinished = true
+            completion.finishIfReady()
+        }
+        Task {
+            let result = await model.boardMoveWriter.move(task.id, to: lane.id, at: index)
+            // Reflow as soon as the commit succeeds, concurrently with the remaining glide.
+            // Only the visual handoff waits for both events; no second delayed lane animation.
+            if case .success(let saved) = result {
+                model.settle(task.id)
+                withAnimation(Board.motion) { model.acceptBoardMove(saved, ifUnchangedSince: revision) }
+            }
+            completion.result = result
+            completion.finishIfReady()
+        }
+    }
+
+    /// Where the placeholder would sit: on top of the card it goes before, under the lane's last card,
+    /// or at the top of an empty lane.
+    private func estimatedLanding(in lane: Lane, slot: Int, without taskID: String, model: AppModel) -> CGPoint {
+        let others = otherCards(in: lane, without: taskID, model: model)
+        if others.indices.contains(slot), let frame = geometry.cards[others[slot].id] { return frame.origin }
+        if let last = others.last, let frame = geometry.cards[last.id] {
+            return CGPoint(x: frame.minX, y: frame.maxY + 8)
+        }
+        let viewport = geometry.viewports[lane.id] ?? geometry.lanes[lane.id] ?? .zero
+        return CGPoint(x: viewport.minX, y: viewport.minY)
     }
 
     private func returnHome(_ taskID: String, model: AppModel) {
@@ -249,13 +278,22 @@ final class BoardDrag: NSObject {
         return DropTarget(laneID: lane.id, slot: slot)
     }
 
+    /// Calls `finish` once, when the glide ends. A timer backs up SwiftUI's completion, which doesn't
+    /// come when nothing on screen animated (the card scrolled away, the board redrew meanwhile).
     private func glide(to point: CGPoint, then finish: @escaping () -> Void) {
+        var finished = false
+        let finishOnce = {
+            guard !finished else { return }
+            finished = true
+            finish()
+        }
         withAnimation(Self.landingMotion, completionCriteria: .removed) {
             pointer.landing = point
             pointer.isLifted = false
         } completion: {
-            finish()
+            finishOnce()
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.landingDuration + 0.05) { finishOnce() }
     }
 
     /// The real card takes the lifted card's place without animating.

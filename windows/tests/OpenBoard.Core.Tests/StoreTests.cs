@@ -37,6 +37,23 @@ public class StoreTests
     }
 
     [Fact]
+    public void HistoryEntriesCanBeDeletedOrCleared()
+    {
+        using var temp = new TempStore();
+        var project = temp.Store.CreateProject("Web");
+        var lane = temp.Store.Lanes(project.Id).First(lane => lane.Status == TaskStatus.Todo);
+        var task = temp.Store.CreateTask(lane.Id, "Fix it", false);
+        temp.Store.UpdateTask(task with { Priority = Priority.High, Kind = TaskKind.Bug });
+        var history = temp.Store.TaskHistory(task.Id);
+        Assert.All(history, change => Assert.True(change.Seq > 0));
+        var priority = history.First(change => change.Field == "priority");
+        temp.Store.DeleteTaskChange(task.Id, priority.Seq);
+        Assert.DoesNotContain(temp.Store.TaskHistory(task.Id), change => change.Field == "priority");
+        temp.Store.ClearTaskHistory(task.Id);
+        Assert.Equal("created", Assert.Single(temp.Store.TaskHistory(task.Id)).Field);
+    }
+
+    [Fact]
     public void ErrorsCarryKindAndMessage()
     {
         using var temp = new TempStore();

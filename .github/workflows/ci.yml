@@ -1,6 +1,7 @@
 # Checks the Rust core's formatting and lints and runs its tests on every push and pull request. The core holds all
 # the rules, so this catches most mistakes; it runs on Linux because it's fast
-# and free. The app itself is built by the release workflow on a Mac.
+# and free. The macOS job builds the app and runs its checks (tools/snap.sh): board drags, scroll bars,
+# notes, History, shortcuts, and the rest; a failed one fails the job.
 name: CI
 
 on:
@@ -49,3 +50,25 @@ jobs:
       - name: Tests
         run: cargo test --locked
         working-directory: linux
+
+  # The macOS app: built with its test tools, then run on a sample store in /tmp. The run takes the
+  # shots and runs the checks, and exits 1 if one failed. The shots are kept for a person to look at.
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      # An older Swift compiler crashed building the app (signal 11); use the newest Xcode the image has.
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Build
+        run: ./build.sh
+      - name: Run the app's checks
+        run: tools/snap.sh
+      - name: Keep the shots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-shots
+          path: /tmp/OpenBoard-shots
+          if-no-files-found: ignore

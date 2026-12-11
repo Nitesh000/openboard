@@ -70,6 +70,8 @@ struct HomeView: View {
                 }
                 .padding(28)
                 .frame(maxWidth: 1100, alignment: .leading)
+                // Fill the page, so the scroll bar sits at its right edge and not beside the content.
+                .frame(maxWidth: .infinity)
             }
         }
     }

@@ -387,6 +387,7 @@ impl ProjectStore {
         db::record_change(
             &transaction,
             &TaskChange {
+                seq: 0,
                 task_id: task.id.clone(),
                 at: task.created_at,
                 field: "created".into(),
@@ -663,6 +664,22 @@ impl ProjectStore {
         db::task_changes(&self.connection(), Some(&task_id))
     }
 
+    /// Takes one entry out of a task's History, such as a change made by mistake. No undo.
+    pub fn delete_task_change(&self, task_id: String, seq: i64) -> Result<(), CoreError> {
+        if db::delete_task_change(&self.connection(), &task_id, seq)? {
+            Ok(())
+        } else {
+            Err(CoreError::not_found(&format!("{task_id} change {seq}")))
+        }
+    }
+
+    /// Empties a task's History but for its Created entry. No undo.
+    pub fn clear_task_history(&self, task_id: String) -> Result<(), CoreError> {
+        let connection = self.connection();
+        db::task(&connection, &task_id)?;
+        db::clear_task_changes(&connection, &task_id)
+    }
+
     /// Changes whenever another connection (the `openboard` command, an agent) commits to the store,
     /// so the app knows to reload. Its own writes don't change it.
     pub fn data_version(&self) -> Result<i64, CoreError> {
@@ -699,6 +716,7 @@ fn record(connection: &Connection, task_id: &str, field: &str, old: &str, new: &
     db::record_change(
         connection,
         &TaskChange {
+            seq: 0,
             task_id: task_id.into(),
             at: db::now_millis(),
             field: field.into(),
@@ -1551,10 +1569,53 @@ mod tests {
         assert_eq!(rows.first(), expected.first());
         assert!(expected.iter().all(|e| rows.contains(e)));
 
-        // History travels in the export file and goes with the task.
+        // History travels in the export file and goes with the task; entries are numbered anew.
         let copy = ProjectStore::open(IN_MEMORY.into()).unwrap();
         copy.import_json(store.export_json().unwrap(), ImportMode::Replace).unwrap();
-        assert_eq!(copy.task_history(task.id.clone()).unwrap(), history);
+        let unnumbered =
+            |changes: Vec<TaskChange>| changes.into_iter().map(|c| TaskChange { seq: 0, ..c }).collect::<Vec<_>>();
+        assert_eq!(unnumbered(copy.task_history(task.id.clone()).unwrap()), unnumbered(history));
+    }
+
+    #[test]
+    fn history_entries_can_be_deleted_one_at_a_time_or_cleared() {
+        let store = store();
+        let project = store.create_project("Website".into()).unwrap();
+        let todo = lane(&store, &project, TaskStatus::Todo);
+        let doing = lane(&store, &project, TaskStatus::Doing);
+        let task = store.create_task(todo.id.clone(), "Fix header".into(), false).unwrap();
+        let other = store.create_task(todo.id.clone(), "Other".into(), false).unwrap();
+        store.update_task(TaskItem { priority: Priority::High, ..task.clone() }).unwrap();
+        store.move_task(task.id.clone(), doing.id.clone(), 0).unwrap();
+        store.move_task(other.id.clone(), doing.id.clone(), 0).unwrap();
+
+        let history = store.task_history(task.id.clone()).unwrap();
+        assert_eq!(history.len(), 3);
+        assert!(history.iter().all(|c| c.seq > 0), "every entry carries its number");
+        let mistake = history.iter().find(|c| c.field == "status").unwrap();
+
+        // One entry goes; the rest, and the task itself, stay as they are.
+        store.delete_task_change(task.id.clone(), mistake.seq).unwrap();
+        let fields: Vec<String> = store.task_history(task.id.clone()).unwrap().into_iter().map(|c| c.field).collect();
+        assert_eq!(fields, ["priority", "created"]);
+        let kept = store.tasks(project.id.clone()).unwrap().into_iter().find(|t| t.id == task.id).unwrap();
+        assert_eq!(kept.lane_id, doing.id);
+
+        // An entry is deleted only through its own task, and only once.
+        let others = store.task_history(other.id.clone()).unwrap();
+        assert!(matches!(store.delete_task_change(task.id.clone(), others[0].seq), Err(CoreError::NotFound { .. })));
+        assert!(matches!(store.delete_task_change(task.id.clone(), mistake.seq), Err(CoreError::NotFound { .. })));
+        assert_eq!(store.task_history(other.id.clone()).unwrap(), others);
+
+        // Clearing keeps where the task began, and leaves other tasks alone.
+        store.clear_task_history(task.id.clone()).unwrap();
+        let fields: Vec<String> = store.task_history(task.id.clone()).unwrap().into_iter().map(|c| c.field).collect();
+        assert_eq!(fields, ["created"]);
+        assert_eq!(store.task_history(other.id.clone()).unwrap(), others);
+        assert!(matches!(store.clear_task_history("missing".into()), Err(CoreError::NotFound { .. })));
+
+        // Export files keep their shape: no entry numbers in them.
+        assert!(!store.export_json().unwrap().contains("\"seq\""));
         store.delete_task(task.id.clone()).unwrap();
         assert!(store.task_history(task.id.clone()).unwrap().is_empty());
     }

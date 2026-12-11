@@ -80,7 +80,12 @@ fn export_projects(connection: &Connection, only: Option<&str>) -> Result<String
         history: {
             let tasks: HashSet<String> =
                 db::all_tasks(connection)?.into_iter().filter(|t| keep(&t.project_id)).map(|t| t.id).collect();
-            db::task_changes(connection, None)?.into_iter().filter(|c| tasks.contains(&c.task_id)).collect()
+            // Without their numbers: the file keeps its shape, and an import numbers them anew.
+            db::task_changes(connection, None)?
+                .into_iter()
+                .filter(|c| tasks.contains(&c.task_id))
+                .map(|c| TaskChange { seq: 0, ..c })
+                .collect()
         },
     };
     serde_json::to_string_pretty(&file).map_err(|error| CoreError::Storage { message: error.to_string() })

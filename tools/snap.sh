@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Opens the installed app on a fresh sample store in /tmp, saves a light and a
-# dark PNG of every page to /tmp/OpenBoard-shots, then quits.
+# dark PNG of every page to /tmp/OpenBoard-shots, runs the checks, then quits.
+# Exits 1 if a check failed; the log's FAILED lines at the end name them.
 set -euo pipefail
 name=OpenBoard
 store_dir=/tmp/$name-snap

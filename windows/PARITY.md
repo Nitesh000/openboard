@@ -132,6 +132,7 @@ macOS-only mechanisms are replaced by the Windows way of doing the same job; tho
 | 10.5 | Notes: Markdown live preview editor; saves like title | Same (see 13) | U |
 | 10.6 | Created / Updated / Completed timestamps | Same | U |
 | 10.7 | History: change rows with icon, time, old → new (strikethrough), empty state | Same | U |
+| 10.7a | History: delete one entry (trash on hover, row menu); Task › Clear History… (⌃⌘H) asks, keeps Created | Store calls only (`DeleteTaskChange`, `ClearTaskHistory`); no UI yet | — |
 
 ## 11. Work item sheet
 

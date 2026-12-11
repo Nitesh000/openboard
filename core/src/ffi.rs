@@ -208,6 +208,8 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "restore_task" => to_json(store.restore_task(a.get("id")?)),
         "archived_tasks" => to_json(store.archived_tasks(a.get("project_id")?)),
         "task_history" => to_json(store.task_history(a.get("task_id")?)),
+        "delete_task_change" => to_json(store.delete_task_change(a.get("task_id")?, a.get("seq")?)),
+        "clear_task_history" => to_json(store.clear_task_history(a.get("task_id")?)),
 
         "search" => to_json(store.search(a.get("query")?, a.get("limit")?)),
         "search_tasks" => to_json(store.search_tasks(a.get("query")?, a.get("limit")?)),
@@ -323,6 +325,13 @@ mod tests {
 
         let history = ok(call(&store, "task_history", &json!({ "task_id": saved["id"] })));
         assert!(history.as_array().unwrap().iter().any(|change| change["field"] == "priority"));
+        let priority = history.as_array().unwrap().iter().find(|change| change["field"] == "priority").unwrap();
+        ok(call(&store, "delete_task_change", &json!({ "task_id": saved["id"], "seq": priority["seq"] })));
+        let history = ok(call(&store, "task_history", &json!({ "task_id": saved["id"] })));
+        assert!(!history.as_array().unwrap().iter().any(|change| change["field"] == "priority"));
+        ok(call(&store, "clear_task_history", &json!({ "task_id": saved["id"] })));
+        let history = ok(call(&store, "task_history", &json!({ "task_id": saved["id"] })));
+        assert_eq!(history.as_array().unwrap().len(), 1);
 
         let exported = ok(call(&store, "export_json", &Value::Null));
         let fresh = self::store();
